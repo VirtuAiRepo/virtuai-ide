@@ -90,3 +90,23 @@ export function virtuaiChatUrl(
 	}
 	return url.toString();
 }
+
+/**
+ * Keep the Completions agent selected in Dev when switching to Chat.
+ * A stale lastChatUrl must not reset the picker to the first/default agent.
+ * When the agent actually changes, drop `c=` — that conversation belongs to the previous agent.
+ */
+export function chatUrlWithStickyAgent(url: string, agentId: string): string {
+	const id = agentId.trim();
+	if (!id) return url;
+	try {
+		const parsed = new URL(url);
+		const previous = parsed.searchParams.get("agent")?.trim() ?? "";
+		if (previous === id) return parsed.toString();
+		parsed.searchParams.set("agent", id);
+		if (previous) parsed.searchParams.delete("c");
+		return parsed.toString();
+	} catch {
+		return url;
+	}
+}

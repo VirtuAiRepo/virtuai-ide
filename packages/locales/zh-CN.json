@@ -800,6 +800,7 @@
 	"panels.changeRowActions.copyPath": "复制路径",
 	"panels.changeRowActions.menuLabel": "{{path}} 的可用操作",
 	"panels.changeRowActions.openAsTab": "作为标签页打开",
+	"panels.changeRowActions.reveal": "在 Finder 中打开",
 	"panels.changeRowActions.review": "评审",
 	"panels.cloneProject.authHint": "使用主机已配置的 Git 凭据和 SSH 密钥。请勿在 URL 中包含密码或令牌。",
 	"panels.cloneProject.cancelFailed": "无法请求取消，请再次点击取消。",

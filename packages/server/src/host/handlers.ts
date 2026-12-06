@@ -124,7 +124,7 @@ import {
 	surveyResponse,
 } from "../feedback";
 import { fontsDir, listInstalledFonts, readUserFonts } from "../fonts";
-import { mkdir, readDir, readFile, writeFile } from "../fs";
+import { mkdir, readDir, readFile, resolveWorktreeFile, writeFile } from "../fs";
 import {
 	commitsAheadOf,
 	countPushDivergence,
@@ -810,6 +810,11 @@ const handlers: WsHandlers = {
 	"fs.mkdir": (p) => {
 		void ensureWatch(p.workspaceId);
 		return mkdir(p.workspaceId, p.path);
+	},
+	"fs.reveal": (p) => {
+		const abs = resolveWorktreeFile(p.workspaceId, p.path);
+		revealInFileManager(abs, undefined, undefined, { select: true });
+		return { ok: true as const };
 	},
 	"spec.graph": (p) => {
 		void ensureWatch(p.workspaceId);

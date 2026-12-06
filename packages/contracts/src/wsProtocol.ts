@@ -135,7 +135,8 @@ export type TemplateReadLocation =
 	| { projectId: string; workspaceId?: never }
 	| { workspaceId?: never; projectId?: never };
 
-export const PROTOCOL_VERSION = 103;
+export const PROTOCOL_VERSION = 104;
+export const FS_REVEAL_PROTOCOL_VERSION = 104;
 export const FS_MUTATIONS_PROTOCOL_VERSION = 103;
 export const FONTS_PROTOCOL_VERSION = 102;
 export const CUSTOM_ENDPOINTS_PROTOCOL_VERSION = 101;
@@ -281,6 +282,7 @@ export const WS_METHODS = {
 	fsReadFile: "fs.readFile",
 	fsWriteFile: "fs.writeFile",
 	fsMkdir: "fs.mkdir",
+	fsReveal: "fs.reveal",
 	specGraph: "spec.graph",
 	todoList: "todo.list",
 	todoAdd: "todo.add",
@@ -852,6 +854,7 @@ export interface WsMethodMap {
 		result: { content: string; meta: ResourceMeta };
 	};
 	"fs.mkdir": { params: { workspaceId: string; path: string }; result: { path: string } };
+	"fs.reveal": { params: { workspaceId: string; path: string }; result: Ack };
 	"spec.graph": { params: { workspaceId: string }; result: SpecGraphSnapshot };
 	"todo.list": {
 		params: { workspaceId: string; sessionId: string; opened?: "page" | "rail" };

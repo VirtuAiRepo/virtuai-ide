@@ -8,6 +8,7 @@ import { TreeRow } from "./TreeRow";
 import { ViewedMark } from "./ViewedMark";
 
 interface ChangeRowProps {
+	workspaceId: string;
 	onOpen: (path: string, intent: TabIntent, claimPreview?: boolean) => void;
 	isActive: (path: string) => boolean;
 	isViewed: (path: string) => boolean;
@@ -29,13 +30,14 @@ export function ChangesTree({
 }
 
 function ChangeNodeRow({ node, ...rowProps }: ChangeRowProps & { node: ChangeTreeNode }) {
-	const { onOpen, isActive, isViewed, isCollapsed, onSetCollapsed } = rowProps;
+	const { workspaceId, onOpen, isActive, isViewed, isCollapsed, onSetCollapsed } = rowProps;
 
 	if (node.kind === "file") {
 		return (
 			<li>
 				<ChangeRowActions
 					path={node.path}
+					workspaceId={workspaceId}
 					active={isActive(node.path)}
 					onView={() => onOpen(node.path, "preview")}
 					onOpenTab={() => onOpen(node.path, "keep")}

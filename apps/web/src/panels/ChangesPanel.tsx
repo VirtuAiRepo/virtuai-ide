@@ -221,6 +221,7 @@ export function ChangesPanel({
 					</p>
 				) : changesView === "tree" ? (
 					<ChangesTree
+						workspaceId={workspaceId}
 						changes={status.changes}
 						onOpen={(path, intent, claimPreview) => openDiff(path, intent, undefined, claimPreview)}
 						isActive={isActive}
@@ -238,6 +239,7 @@ export function ChangesPanel({
 								<li key={change.path}>
 									<ChangeRowActions
 										path={change.path}
+										workspaceId={workspaceId}
 										active={isActive(change.path)}
 										onView={() => openDiff(change.path, "preview")}
 										onOpenTab={() => openDiff(change.path, "keep")}

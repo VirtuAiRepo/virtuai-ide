@@ -847,6 +847,7 @@
 	"panels.changeRowActions.copyPath": "Copy path",
 	"panels.changeRowActions.menuLabel": "Actions for {{path}}",
 	"panels.changeRowActions.openAsTab": "Open as tab",
+	"panels.changeRowActions.reveal": "Open in Finder",
 	"panels.changeRowActions.review": "Review",
 	"panels.cloneProject.authHint": "Uses Git credentials and SSH keys configured on the host. Do not include passwords or tokens in the URL.",
 	"panels.cloneProject.cancelFailed": "Could not request cancellation. Try Cancel again.",
