@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { parseVirtuaiOpenUrl, virtuaiChatUrl, workspaceSlugFromChatPath } from "./virtuaiOpen";
+import {
+	chatUrlWithStickyAgent,
+	parseVirtuaiOpenUrl,
+	virtuaiChatUrl,
+	workspaceSlugFromChatPath,
+} from "./virtuaiOpen";
 
 test("workspace slug from chat path", () => {
 	expect(workspaceSlugFromChatPath("/chat/w/cris")).toBe("cris");
@@ -42,4 +47,16 @@ test("mode defaults to dev; chat is accepted", () => {
 	expect(
 		parseVirtuaiOpenUrl(`virtuai://open?mode=chat&url=${encodeURIComponent(chat)}`)?.mode,
 	).toBe("chat");
+});
+
+test("chatUrlWithStickyAgent keeps the selected agent across mode switches", () => {
+	const stale = "https://dev.imvirtuai.com/chat/w/cris?agent=default-agent&c=sess-1";
+	expect(chatUrlWithStickyAgent(stale, "picked-agent")).toBe(
+		"https://dev.imvirtuai.com/chat/w/cris?agent=picked-agent",
+	);
+	expect(chatUrlWithStickyAgent(stale, "default-agent")).toBe(stale);
+	expect(chatUrlWithStickyAgent(stale, "")).toBe(stale);
+	expect(
+		chatUrlWithStickyAgent("https://dev.imvirtuai.com/chat/w/cris?c=sess-1", "picked-agent"),
+	).toBe("https://dev.imvirtuai.com/chat/w/cris?c=sess-1&agent=picked-agent");
 });

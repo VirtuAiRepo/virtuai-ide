@@ -69,10 +69,22 @@ describe("revealInFileManager", () => {
 		expect(spawnCalls).toEqual([["open", "/tmp/wt"]]);
 	});
 
+	test("macOS select: open -R so Finder highlights the path", () => {
+		spawnCalls.length = 0;
+		revealInFileManager("/tmp/wt/src/a.ts", recordingSpawn, "darwin", { select: true });
+		expect(spawnCalls).toEqual([["open", "-R", "/tmp/wt/src/a.ts"]]);
+	});
+
 	test("Windows: explorer", () => {
 		spawnCalls.length = 0;
 		revealInFileManager("/tmp/wt", recordingSpawn, "win32");
 		expect(spawnCalls).toEqual([["explorer", "/tmp/wt"]]);
+	});
+
+	test("Windows select: explorer /select,", () => {
+		spawnCalls.length = 0;
+		revealInFileManager("C:\\wt\\a.ts", recordingSpawn, "win32", { select: true });
+		expect(spawnCalls).toEqual([["explorer", "/select,C:\\wt\\a.ts"]]);
 	});
 
 	test("Linux (and every other platform): xdg-open, the desktop's default handler", () => {

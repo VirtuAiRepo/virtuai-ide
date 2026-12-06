@@ -290,6 +290,13 @@ export function revealWorkspace(workspace: Workspace): void {
 		.catch((err) => toast.error(errorText(err, t("panels.workspaceActions.revealFailed"))));
 }
 
+/** Reveal a workspace-relative file or folder in the host file manager (Finder on macOS). */
+export function revealWorkspacePath(workspaceId: string, path: string): void {
+	void getTransport()
+		.request("fs.reveal", { workspaceId, path })
+		.catch((err) => toast.error(errorText(err, t("panels.workspaceActions.revealFailed"))));
+}
+
 export function canRenameProject(protocolVersion: number | null): boolean {
 	return protocolVersion !== null && protocolVersion >= PROJECT_RENAME_PROTOCOL_VERSION;
 }

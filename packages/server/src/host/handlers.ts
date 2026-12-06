@@ -124,7 +124,7 @@ import {
 	surveyResponse,
 } from "../feedback";
 import { fontsDir, listInstalledFonts, readUserFonts } from "../fonts";
-import { mkdir, readDir, readFile, writeFile } from "../fs";
+import { mkdir, readDir, readFile, resolveWorktreeFile, writeFile } from "../fs";
 import {
 	commitsAheadOf,
 	countPushDivergence,
@@ -811,6 +811,11 @@ const handlers: WsHandlers = {
 		void ensureWatch(p.workspaceId);
 		return mkdir(p.workspaceId, p.path);
 	},
+	"fs.reveal": (p) => {
+		const abs = resolveWorktreeFile(p.workspaceId, p.path);
+		revealInFileManager(abs, undefined, undefined, { select: true });
+		return { ok: true as const };
+	},
 	"spec.graph": (p) => {
 		void ensureWatch(p.workspaceId);
 		return specGraph(p.workspaceId);
@@ -1405,12 +1410,7 @@ const handlers: WsHandlers = {
 			if (workspaceId && !projectId) {
 				projectId = listAllWorkspaceRecords().find((ws) => ws.id === workspaceId)?.projectId;
 			}
-			return searchVirtuaiConversations(
-				p.query,
-				workspaceId,
-				projectId,
-				clampLimit(p.limit),
-			);
+			return searchVirtuaiConversations(p.query, workspaceId, projectId, clampLimit(p.limit));
 		}
 		const { filter, labels } = buildHistoryScope(p.scope, listProjects(), (projectId) =>
 			listWorkspaceRecords(projectId),
@@ -1423,11 +1423,8 @@ const handlers: WsHandlers = {
 		});
 	},
 	"virtuai.conversation.get": async (p) => {
-		const {
-			bindVirtuaiConversation,
-			fetchVirtuaiConversationMessages,
-			messagesToTranscript,
-		} = await import("../agent/virtuaiHistory");
+		const { bindVirtuaiConversation, fetchVirtuaiConversationMessages, messagesToTranscript } =
+			await import("../agent/virtuaiHistory");
 		const rows = await fetchVirtuaiConversationMessages(p.sessionId);
 		bindVirtuaiConversation(p.ideSessionId, p.sessionId);
 		return { messages: messagesToTranscript(rows) };

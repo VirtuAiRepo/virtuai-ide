@@ -844,6 +844,7 @@
 	"panels.changeRowActions.copyPath": "Copiar ruta",
 	"panels.changeRowActions.menuLabel": "Acciones para {{path}}",
 	"panels.changeRowActions.openAsTab": "Abrir como pestaña",
+	"panels.changeRowActions.reveal": "Abrir en Finder",
 	"panels.changeRowActions.review": "Revisar",
 	"panels.cloneProject.authHint": "Usa las credenciales de Git y las claves SSH del equipo anfitrión. No incluyas contraseñas ni tokens en la URL.",
 	"panels.cloneProject.cancelFailed": "No se pudo solicitar la cancelación. Pulsa Cancelar de nuevo.",

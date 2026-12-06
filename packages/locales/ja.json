@@ -758,6 +758,7 @@
 	"panels.changeRowActions.copyPath": "パスをコピー",
 	"panels.changeRowActions.menuLabel": "{{path}} の操作",
 	"panels.changeRowActions.openAsTab": "タブで開く",
+	"panels.changeRowActions.reveal": "Finder で表示",
 	"panels.changeRowActions.review": "レビュー",
 	"panels.cloneProject.authHint": "ホストに設定済みの Git 認証情報と SSH キーを使用します。URL にパスワードやトークンを含めないでください。",
 	"panels.cloneProject.cancelFailed": "キャンセルを要求できませんでした。もう一度キャンセルしてください。",

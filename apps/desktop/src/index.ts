@@ -86,10 +86,12 @@ import {
 	writeVirtuaiServerOverride,
 } from "./virtuaiGate";
 import {
+	chatUrlWithStickyAgent,
 	parseVirtuaiOpenUrl,
 	type VirtuaiOpenTarget,
 	type VirtuaiShellMode,
 	virtuaiChatUrl,
+	workspaceSlugFromChatPath,
 } from "./virtuaiOpen";
 import { VirtuaiRunner } from "./virtuaiRunner";
 import {
@@ -373,7 +375,6 @@ async function start(): Promise<void> {
 	let sessionWindow: BrowserWindow | null = null;
 	let sessionHeld = false;
 	let releaseSession = false;
-	let ideWindow: BrowserWindow | null = null;
 	let virtuaiAgents: VirtuaiAgentChoice[] = [];
 	let virtuaiWorkspaceSlug = "";
 	const virtuaiRunner = new VirtuaiRunner({
@@ -478,10 +479,36 @@ async function start(): Promise<void> {
 				window.on("will-close", (event) => {
 					if (!sessionHeld || releaseSession) return;
 					(event as { response?: { allow: boolean } }).response = { allow: false };
-					window.hide();
-					ideWindow?.activate();
-					shell.mode = "dev";
+					shell.showDev();
 				});
+				const rememberChatUrl = (event: { data?: { detail?: unknown } }) => {
+					const detail = event.data?.detail;
+					const raw =
+						typeof detail === "string"
+							? detail
+							: typeof detail === "object" &&
+									detail !== null &&
+									"url" in detail &&
+									typeof (detail as { url: unknown }).url === "string"
+								? (detail as { url: string }).url
+								: "";
+					if (!raw.startsWith("http")) return;
+					try {
+						const parsed = new URL(raw);
+						if (workspaceSlugFromChatPath(parsed.pathname)) {
+							shell.lastChatUrl = parsed.toString();
+						}
+					} catch {
+						// Ignore non-chat navigations.
+					}
+				};
+				for (const name of [
+					`did-navigate-${window.webview.id}`,
+					`did-navigate-in-page-${window.webview.id}`,
+					`did-commit-navigation-${window.webview.id}`,
+				] as const) {
+					Electrobun.events.on(name, rememberChatUrl);
+				}
 				return window;
 			},
 			subscribe: (webviewId, listener) => {
@@ -599,9 +626,7 @@ async function start(): Promise<void> {
 					worktreePath?: string;
 					lastActiveAt?: number;
 				}>;
-				const newest = [...listed].sort(
-					(a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0),
-				)[0];
+				const newest = [...listed].sort((a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0))[0];
 				if (newest?.worktreePath) startVirtuaiRunner(newest.worktreePath);
 			}
 		} catch (error) {
@@ -858,9 +883,21 @@ async function start(): Promise<void> {
 				}),
 	});
 	setWindowsWindowIcon(mainWindow);
-	ideWindow = mainWindow;
 	shell.showDev = () => {
 		shell.mode = "dev";
+		// Chat may have changed the agent in the URL; keep Dev's picker in sync.
+		const fromChat = shell.lastChatUrl?.trim() ?? "";
+		if (fromChat) {
+			try {
+				const agentId = new URL(fromChat).searchParams.get("agent")?.trim() ?? "";
+				if (agentId && virtuaiAgents.some((agent) => agent.id === agentId)) {
+					process.env.VIRTUAI_AGENT_ID = agentId;
+					writeVirtuaiSavedAgentId(virtuaiConfigPath, agentId, readUserDataFile, writeUserDataFile);
+				}
+			} catch {
+				// Keep the last Completions selection.
+			}
+		}
 		sessionWindow?.hide();
 		mainWindow.show();
 		mainWindow.activate();
@@ -868,12 +905,14 @@ async function start(): Promise<void> {
 	shell.showChat = (url?: string | null) => {
 		shell.mode = "chat";
 		const agentId = process.env.VIRTUAI_AGENT_ID?.trim() ?? "";
-		const nextUrl =
+		const preferred =
 			url?.trim() ||
 			shell.lastChatUrl ||
 			(virtuaiServer && virtuaiWorkspaceSlug && agentId
 				? virtuaiChatUrl(virtuaiServer, virtuaiWorkspaceSlug, agentId)
 				: null);
+		// Prefer the Dev-selected agent over a stale lastChatUrl agent (default/auto).
+		const nextUrl = preferred && agentId ? chatUrlWithStickyAgent(preferred, agentId) : preferred;
 		if (nextUrl && sessionWindow) {
 			shell.lastChatUrl = nextUrl;
 			sessionWindow.webview.loadURL(nextUrl);

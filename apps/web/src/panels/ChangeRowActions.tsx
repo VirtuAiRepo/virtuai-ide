@@ -3,7 +3,9 @@ import {
 	RiFileCopyLine as Copy,
 	RiFileScanLine as FileDiff,
 	RiExternalLinkLine as OpenAsTab,
+	RiFolderOpenLine as Reveal,
 } from "@remixicon/react";
+import { FS_REVEAL_PROTOCOL_VERSION } from "@thinkrail/contracts";
 import { useT } from "@thinkrail/locales/react";
 import { IconButton } from "@thinkrail/ui/button";
 import {
@@ -15,17 +17,21 @@ import {
 import type { MouseEvent, ReactNode } from "react";
 import { useState } from "react";
 import { copyText } from "@/lib";
+import { useAppStore } from "../store";
+import { revealWorkspacePath } from "./workspaceActions";
 
 export const ROW_MENU_SLOT = "mr-4 size-20 shrink-0";
 
 export function ChangeRowActions({
 	path,
+	workspaceId,
 	active = false,
 	onView,
 	onOpenTab,
 	children,
 }: {
 	path: string;
+	workspaceId: string;
 	active?: boolean;
 	onView: () => void;
 	onOpenTab: () => void;
@@ -33,6 +39,8 @@ export function ChangeRowActions({
 }) {
 	const t = useT();
 	const [open, setOpen] = useState(false);
+	const canReveal =
+		(useAppStore((state) => state.protocolVersion) ?? 0) >= FS_REVEAL_PROTOCOL_VERSION;
 	const onContextMenu = (event: MouseEvent) => {
 		event.preventDefault();
 		setOpen(true);
@@ -77,6 +85,15 @@ export function ChangeRowActions({
 					<Copy />
 					{t("panels.changeRowActions.copyPath")}
 				</DropdownMenuItem>
+				{canReveal ? (
+					<DropdownMenuItem
+						data-testid="change-action-reveal"
+						onSelect={() => revealWorkspacePath(workspaceId, path)}
+					>
+						<Reveal />
+						{t("panels.changeRowActions.reveal")}
+					</DropdownMenuItem>
+				) : null}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);

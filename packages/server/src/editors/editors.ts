@@ -79,12 +79,18 @@ export function revealInFileManager(
 	worktreePath: string,
 	spawn: SpawnFn = defaultSpawn,
 	platform: NodeJS.Platform = process.platform,
+	options: { select?: boolean } = {},
 ): void {
+	const select = options.select === true;
 	const cmd =
 		platform === "darwin"
-			? ["open", worktreePath]
+			? select
+				? ["open", "-R", worktreePath]
+				: ["open", worktreePath]
 			: platform === "win32"
-				? ["explorer", worktreePath]
+				? select
+					? ["explorer", `/select,${worktreePath}`]
+					: ["explorer", worktreePath]
 				: ["xdg-open", worktreePath];
 	try {
 		spawn(cmd);
