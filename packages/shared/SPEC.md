@@ -119,9 +119,9 @@ bundled into `apps/web`. Exposed through explicit subpath exports, not a barrel.
   Never hand-edit a raster; regenerate them with `bun run --cwd packages/shared generate-icons`
   (`@resvg/resvg-js` rasterizes straight from the vector, `resedit` packs the ICO). The outputs are the
   macOS iconset, the Linux 512 px PNG, and the Windows ICO, whose path `windowsIconPath` exports.
-  - **Artwork.** The mark keeps its rounded-square silhouette: the ThinkRail glyph in the dark-family
-    brand green (`#8dff4f`) on a solid black tile. Translucent glass, highlights, and decorative edging
-    are excluded so small taskbar frames stay crisp.
+  - **Artwork.** The mark keeps its rounded-square silhouette: the VirtuAI headset/chat-bubble mark
+    (teal `#46c1c1` / navy `#184878`) on a solid black tile. Translucent glass, highlights, and decorative
+    edging are excluded so small taskbar frames stay crisp.
   - **ICO frames.** PNG-compressed at 256/128/80/72/64/56/48/40/36/32/28/24/20/16: Microsoft's
     documented minimum (16/24/32/48/256), plus 64/128 and every small and big icon size Windows asks for
     between 125% and 250% scaling. `LoadImage` picks the closest frame that does not exceed the requested
