@@ -1410,12 +1410,7 @@ const handlers: WsHandlers = {
 			if (workspaceId && !projectId) {
 				projectId = listAllWorkspaceRecords().find((ws) => ws.id === workspaceId)?.projectId;
 			}
-			return searchVirtuaiConversations(
-				p.query,
-				workspaceId,
-				projectId,
-				clampLimit(p.limit),
-			);
+			return searchVirtuaiConversations(p.query, workspaceId, projectId, clampLimit(p.limit));
 		}
 		const { filter, labels } = buildHistoryScope(p.scope, listProjects(), (projectId) =>
 			listWorkspaceRecords(projectId),
@@ -1428,11 +1423,8 @@ const handlers: WsHandlers = {
 		});
 	},
 	"virtuai.conversation.get": async (p) => {
-		const {
-			bindVirtuaiConversation,
-			fetchVirtuaiConversationMessages,
-			messagesToTranscript,
-		} = await import("../agent/virtuaiHistory");
+		const { bindVirtuaiConversation, fetchVirtuaiConversationMessages, messagesToTranscript } =
+			await import("../agent/virtuaiHistory");
 		const rows = await fetchVirtuaiConversationMessages(p.sessionId);
 		bindVirtuaiConversation(p.ideSessionId, p.sessionId);
 		return { messages: messagesToTranscript(rows) };
