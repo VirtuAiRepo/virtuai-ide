@@ -54,6 +54,13 @@ test("the splash message names a pending update target or a plain start", () => 
 	expect(splashMessage(translated, null)).toBe("VirtuAI startet…");
 	expect(splashDocument("<b>&")).toContain("&lt;b&gt;&amp;");
 	expect(splashDocument("x")).toContain("prefers-color-scheme: light");
+	const doc = splashDocument("Starting VirtuAI…");
+	expect(doc).toContain("--accent:#46c1c1");
+	expect(doc).toContain("--accent:#2b7d80");
+	expect(doc).not.toContain("#8dff4f");
+	expect(doc).not.toContain("#2a7314");
+	expect(doc).toContain('alt="VirtuAI"');
+	expect(doc).toContain("data:image/png;base64,");
 });
 
 test("the splash is a centered data URL window that resolves on its own dom-ready", async () => {
