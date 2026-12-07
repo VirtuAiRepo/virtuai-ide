@@ -2298,6 +2298,7 @@
 	"shell.location.workspace.nameInput": "Workspace name",
 	"shell.location.workspace.new": "New workspace",
 	"shell.location.workspace.noOthers": "No other workspaces",
+	"shell.location.workspace.openFolder": "Open folder…",
 	"shell.location.workspace.openIn": "Open in",
 	"shell.location.workspace.remove": "Remove workspace",
 	"shell.location.workspace.removeExternal": "Remove from VirtuAI",

@@ -30,9 +30,11 @@ import { useEffect, useMemo, useState } from "react";
 import { RunningIcon } from "../../components/RunningIcon";
 import { copyText, platformShortcutLabel } from "../../lib";
 import { RemoveWorkspaceDialog } from "../../panels/RemoveWorkspaceDialog";
+import { useOpenProject } from "../../panels/useOpenProject";
 import {
 	canRenameWorkspace,
 	canSettleWorkspace,
+	goToProjectHome,
 	loadProjectWorkspaces,
 	markWorkspaceRead,
 	markWorkspaceUnread,
@@ -92,6 +94,7 @@ export function WorkspaceSegment({
 }) {
 	const t = useT();
 	const [menuOpen, setMenuOpen] = useState(false);
+	const projects = useAppStore((s) => s.projects);
 	const siblings = useAppStore((s) => s.workspaces[project.id]);
 	const sessionStateByWorkspace = useAppStore((s) => (menuOpen ? s.sessionStateByWorkspace : null));
 	const protocolVersion = useAppStore((s) => s.protocolVersion);
@@ -108,6 +111,9 @@ export function WorkspaceSegment({
 			: null,
 	);
 	const editors = useEditors();
+	const { pickAndOpen, dialogs: openProjectDialogs } = useOpenProject((opened) =>
+		goToProjectHome(opened.id),
+	);
 	const [removing, setRemoving] = useState<Workspace | null>(null);
 	const workspaceId = workspace?.id ?? null;
 	useEffect(() => {
@@ -163,7 +169,11 @@ export function WorkspaceSegment({
 		<Segment
 			caption={
 				<>
-					{t("shell.location.workspace.caption")}
+					{/* When the Project segment drops below `sm`, keep the folder name visible here. */}
+					<span data-testid="scope-workspace-folder" className="truncate sm:hidden">
+						{project.name}
+					</span>
+					<span className="hidden sm:inline">{t("shell.location.workspace.caption")}</span>
 					{activeSettled ? (
 						<span data-testid="scope-workspace-settled" className="text-feedback-warning">
 							{t("shell.location.workspace.settledSuffix")}
@@ -203,6 +213,28 @@ export function WorkspaceSegment({
 						data-testid="scope-workspace-menu"
 						onCloseAutoFocus={onMenuCloseAutoFocus}
 					>
+						<DropdownMenuLabel>{t("shell.location.project.menuTitle")}</DropdownMenuLabel>
+						{projects.map((candidate) => (
+							<DropdownMenuItem
+								key={candidate.id}
+								data-testid="scope-workspace-folder-option"
+								data-active={candidate.id === project.id || undefined}
+								onSelect={() => goToProjectHome(candidate.id)}
+							>
+								<span className="flex w-14 shrink-0 justify-center">
+									{candidate.id === project.id ? <Check className="text-primary" /> : null}
+								</span>
+								<span className="truncate">{candidate.name}</span>
+							</DropdownMenuItem>
+						))}
+						<DropdownMenuItem
+							data-testid="scope-workspace-open-folder"
+							onSelect={() => void pickAndOpen()}
+						>
+							<FolderOpen />
+							{t("shell.location.workspace.openFolder")}
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
 						{workspace ? (
 							<>
 								<DropdownMenuLabel className="truncate">
@@ -374,6 +406,7 @@ export function WorkspaceSegment({
 					}}
 				/>
 			) : null}
+			{openProjectDialogs}
 		</Segment>
 	);
 }

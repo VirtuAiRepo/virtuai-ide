@@ -130,6 +130,20 @@ test("project home keeps only the Project and Workspace segments", () => {
 	expect(ids).not.toContain("scope-review-segment");
 });
 
+test("the always-visible workspace caption carries the folder name for narrow layouts", () => {
+	const html = render(worktree);
+	expect(html).toMatch(
+		/data-testid="scope-workspace-folder" class="[^"]*\bsm:hidden\b[^"]*">thinkrail-copy</,
+	);
+	// Closed Radix menus omit content from SSR — assert the switcher wiring in source.
+	const source = readFileSync(new URL("./WorkspaceSegment.tsx", import.meta.url), "utf8");
+	expect(source).toContain("useOpenProject");
+	expect(source).toContain("goToProjectHome");
+	expect(source).toContain('data-testid="scope-workspace-open-folder"');
+	expect(source).toContain('data-testid="scope-workspace-folder-option"');
+	expect(source).toContain("shell.location.workspace.openFolder");
+});
+
 test("segments are separated by space alone and the first one starts flush", () => {
 	const html = render(worktree, review);
 	const segmentClasses = [

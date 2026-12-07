@@ -1983,6 +1983,7 @@
 	"shell.location.workspace.nameInput": "Nombre del espacio de trabajo",
 	"shell.location.workspace.new": "Nuevo espacio de trabajo",
 	"shell.location.workspace.noOthers": "No hay otros espacios de trabajo",
+	"shell.location.workspace.openFolder": "Abrir carpeta…",
 	"shell.location.workspace.openIn": "Abrir en",
 	"shell.location.workspace.remove": "Quitar espacio de trabajo",
 	"shell.location.workspace.removeExternal": "Quitar de VirtuAI",

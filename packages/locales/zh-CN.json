@@ -1920,6 +1920,7 @@
 	"shell.location.workspace.nameInput": "工作区名称",
 	"shell.location.workspace.new": "新建工作区",
 	"shell.location.workspace.noOthers": "没有其他工作区",
+	"shell.location.workspace.openFolder": "打开文件夹…",
 	"shell.location.workspace.openIn": "打开方式",
 	"shell.location.workspace.remove": "移除工作区",
 	"shell.location.workspace.removeExternal": "从 VirtuAI 中移除",
