@@ -27,6 +27,15 @@ export type DesktopRpc = {
 				response: { agents: { id: string; name: string }[]; selectedId: string };
 			};
 			selectVirtuaiAgent: { params: { agentId: string }; response: undefined };
+			listVirtuaiLlmModels: {
+				params: undefined;
+				response: {
+					models: { id: string; label: string; provider: string }[];
+					selectedId: string;
+					canSwitch: boolean;
+				};
+			};
+			selectVirtuaiLlmModel: { params: { modelId: string }; response: undefined };
 			getVirtuaiServer: {
 				params: undefined;
 				response: { server: string; choices: string[]; channelDefault: string };

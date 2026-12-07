@@ -167,6 +167,8 @@ Object.defineProperty(globals, "__VIRTUAI_DESKTOP__", {
 		},
 		listAgents: () => rpc.request.listVirtuaiAgents(),
 		selectAgent: (agentId: string) => rpc.request.selectVirtuaiAgent({ agentId }),
+		listLlmModels: () => rpc.request.listVirtuaiLlmModels(),
+		selectLlmModel: (modelId: string) => rpc.request.selectVirtuaiLlmModel({ modelId }),
 		getServer: () => rpc.request.getVirtuaiServer(),
 		setServer: (server: string) => rpc.request.setVirtuaiServer({ server }),
 		/** Leave ThinkRail Dev and show the workspace web chat. */

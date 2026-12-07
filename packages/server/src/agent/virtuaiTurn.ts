@@ -260,6 +260,7 @@ export async function runVirtuaiTurn(
 			};
 			let calls: ToolCallSlot[];
 			let finish: string;
+			const llmModel = env.VIRTUAI_LLM_MODEL?.trim() ?? "";
 			try {
 				({ calls, finish } = await postCompletions(
 					account,
@@ -268,6 +269,7 @@ export async function runVirtuaiTurn(
 					controller.signal,
 					fetchImpl,
 					live,
+					llmModel,
 				));
 			} catch (error) {
 				// Safety net if the agent disappears between /v1/models and Completions.
@@ -284,6 +286,7 @@ export async function runVirtuaiTurn(
 							controller.signal,
 							fetchImpl,
 							live,
+							llmModel,
 						));
 					} else {
 						throw error;
@@ -406,13 +409,16 @@ async function postCompletions(
 	signal: AbortSignal,
 	fetchImpl: typeof fetch,
 	live: { onText: (text: string) => void; onReasoning: (text: string) => void },
+	llmModel?: string | null,
 ): Promise<{ calls: ToolCallSlot[]; finish: string }> {
-	const body = {
+	const body: Record<string, unknown> = {
 		model: account.agentId,
 		messages,
 		tools: HOST_TOOLS,
 		stream: true,
 	};
+	const override = llmModel?.trim() ?? "";
+	if (override) body.llm_model = override;
 	// Completions uses the CLI token only. Never send workdir / Workspace-ID
 	// as a filesystem root — the IDE applies tools locally under workdir.
 	const response = await fetchImpl(`${account.server}/v1/chat/completions`, {

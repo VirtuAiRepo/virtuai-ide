@@ -112,6 +112,22 @@ test("a Completions reply is painted and never sends workdir on the wire", async
 	expect(headersSeen[0]).toBe("Bearer cli-token");
 });
 
+test("VIRTUAI_LLM_MODEL is sent as Completions llm_model", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-llm-"));
+	let captured: Record<string, unknown> | null = null;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		captured = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+		return stream(completionChunks("ok"));
+	});
+	await runVirtuaiTurn("local-llm", "hello", () => {}, {
+		env: { ...env, VIRTUAI_LLM_MODEL: "claude-sonnet-4-6" },
+		fetchImpl,
+		workdir,
+	});
+	expect(captured?.model).toBe("agent-1");
+	expect(captured?.llm_model).toBe("claude-sonnet-4-6");
+});
+
 test("reasoning_content streams as a Thinking block while the turn runs", async () => {
 	const events: PiEvent[] = [];
 	const workdir = mkdtempSync(join(tmpdir(), "virtuai-think-"));
