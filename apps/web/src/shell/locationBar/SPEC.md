@@ -81,7 +81,11 @@ actions through the panels-owned ship runner; it owns no host state.
 - **Project** lists every open project (check on the current one), *Project home* (disabled while there),
   and *Add project…* (the shared `useOpenProject` picker + its dialogs). Choosing a project selects it with
   `reveal` and loads its workspace list, i.e. the same transition as the Projects tree.
-- **Workspace** shows the active workspace's actions (Open in, Rename, Copy path, Reveal, the rail's
+- **Workspace** opens with a **Projects** block (open projects with a check on the current one, then
+  *Open folder…* via the same `useOpenProject` picker the Project segment uses) so a Cursor-style folder
+  switch stays one click away when the Project segment has dropped below `sm`. Below `sm` the caption
+  itself is the project/folder name (`scope-workspace-folder`); at `sm+` it stays **Workspace**. Then the
+  active workspace's actions (Open in, Rename, Copy path, Reveal, the rail's
   **Mark as read / unread** toggle, **Settle** or
   **Keep active** — whichever applies, through the shared `workspaceActions` — and Remove through the
   shared confirm dialog; Default is non-removable and never settles) above *Switch to* (the project's

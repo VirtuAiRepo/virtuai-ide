@@ -2348,6 +2348,7 @@
 	"shell.location.workspace.nameInput": "Название рабочей области",
 	"shell.location.workspace.new": "Новая рабочая область",
 	"shell.location.workspace.noOthers": "Других рабочих областей нет",
+	"shell.location.workspace.openFolder": "Открыть папку…",
 	"shell.location.workspace.openIn": "Открыть в",
 	"shell.location.workspace.remove": "Удалить рабочую область",
 	"shell.location.workspace.removeExternal": "Удалить из VirtuAI",
