@@ -161,6 +161,7 @@ export function clearVirtuaiAccount(env: Record<string, string | undefined>): vo
 	delete env.VIRTUAI_CLI_TOKEN;
 	delete env.VIRTUAI_AGENT_ID;
 	delete env.VIRTUAI_WORKSPACE_ID;
+	delete env.VIRTUAI_LLM_MODEL;
 }
 
 export function virtuaiAuthUrl(origin: string): string {
@@ -355,35 +356,124 @@ export async function fetchVirtuaiAgents(
 	return virtuaiAgentsFromPayload(await workspace.json());
 }
 
-/** Ids Completions accepts (`GET /v1/models`). Empty when the call fails. */
-export async function fetchCompletionsAgentIds(
+export interface VirtuaiLlmChoice {
+	id: string;
+	label: string;
+	provider: string;
+}
+
+/** Parse `GET /v1/models` once for agent ids and optional `llm_models`. */
+async function fetchCompletionsModelsPayload(
 	origin: string,
 	cliToken: string,
 	fetchImpl: typeof fetch = fetch,
-): Promise<string[]> {
+): Promise<{ agentIds: string[]; llmModels: VirtuaiLlmChoice[] }> {
+	const empty = { agentIds: [] as string[], llmModels: [] as VirtuaiLlmChoice[] };
 	const response = await fetchImpl(`${origin.replace(/\/$/, "")}/v1/models`, {
 		headers: {
 			Authorization: `Bearer ${cliToken}`,
 			Accept: "application/json",
 		},
 	});
-	if (!response.ok) return [];
+	if (!response.ok) return empty;
 	let body: unknown;
 	try {
 		body = await response.json();
 	} catch {
-		return [];
+		return empty;
 	}
-	if (typeof body !== "object" || body === null) return [];
+	if (typeof body !== "object" || body === null) return empty;
 	const data = "data" in body ? body.data : null;
-	if (!Array.isArray(data)) return [];
-	const ids: string[] = [];
-	for (const item of data) {
-		if (typeof item !== "object" || item === null) continue;
-		const id = "id" in item && typeof item.id === "string" ? item.id.trim() : "";
-		if (id) ids.push(id);
+	const agentIds: string[] = [];
+	if (Array.isArray(data)) {
+		for (const item of data) {
+			if (typeof item !== "object" || item === null) continue;
+			const id = "id" in item && typeof item.id === "string" ? item.id.trim() : "";
+			if (id) agentIds.push(id);
+		}
 	}
-	return ids;
+	const llmModels: VirtuaiLlmChoice[] = [];
+	const rawLlms = "llm_models" in body ? body.llm_models : null;
+	if (Array.isArray(rawLlms)) {
+		for (const item of rawLlms) {
+			if (typeof item !== "object" || item === null) continue;
+			const id = "id" in item && typeof item.id === "string" ? item.id.trim() : "";
+			if (!id) continue;
+			const label =
+				"label" in item && typeof item.label === "string" && item.label.trim()
+					? item.label.trim()
+					: id;
+			const provider =
+				"provider" in item && typeof item.provider === "string" && item.provider.trim()
+					? item.provider.trim()
+					: "";
+			llmModels.push({ id, label, provider });
+		}
+	}
+	return { agentIds, llmModels };
+}
+
+/** Ids Completions accepts (`GET /v1/models`). Empty when the call fails. */
+export async function fetchCompletionsAgentIds(
+	origin: string,
+	cliToken: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
+	const { agentIds } = await fetchCompletionsModelsPayload(origin, cliToken, fetchImpl);
+	return agentIds;
+}
+
+/** Workspace allowlisted LLMs from Completions (`llm_models` on `GET /v1/models`). */
+export async function fetchCompletionsLlmModels(
+	origin: string,
+	cliToken: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<VirtuaiLlmChoice[]> {
+	const { llmModels } = await fetchCompletionsModelsPayload(origin, cliToken, fetchImpl);
+	return llmModels;
+}
+
+/** Same admin/superuser rule as VirtuAI `auth.model_switch.role_may_switch_model`. */
+export function roleMaySwitchModel(role: string | null | undefined): boolean {
+	return role === "admin" || role === "superuser";
+}
+
+/**
+ * Workspace role for the console JWT (from `GET /api/auth/me`). Superusers
+ * without a membership still switch models.
+ */
+export async function fetchWorkspaceRoleForModelSwitch(
+	origin: string,
+	token: string,
+	workspaceId: number,
+	fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+	const response = await fetchImpl(`${origin.replace(/\/$/, "")}/api/auth/me`, {
+		headers: {
+			Authorization: `Bearer ${token}`,
+			Accept: "application/json",
+			"Workspace-ID": String(workspaceId),
+		},
+	});
+	if (!response.ok) return null;
+	let body: unknown;
+	try {
+		body = await response.json();
+	} catch {
+		return null;
+	}
+	if (typeof body !== "object" || body === null) return null;
+	if ("is_superuser" in body && body.is_superuser === true) return "superuser";
+	const workspaces = "workspaces" in body ? body.workspaces : null;
+	if (!Array.isArray(workspaces)) return null;
+	for (const ws of workspaces) {
+		if (typeof ws !== "object" || ws === null) continue;
+		const id = "id" in ws && typeof ws.id === "number" ? ws.id : null;
+		if (id !== workspaceId) continue;
+		const role = "role" in ws && typeof ws.role === "string" ? ws.role : null;
+		return role;
+	}
+	return null;
 }
 
 /**

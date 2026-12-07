@@ -12,6 +12,7 @@ import {
 	preferCompletionsAgents,
 	readVirtuaiSavedAgentId,
 	readVirtuaiServer,
+	roleMaySwitchModel,
 	virtuaiAdminUrl,
 	virtuaiAgentsFromPayload,
 	virtuaiAgentsUrl,
@@ -223,6 +224,23 @@ test("preferCompletionsAgents keeps console names when Completions lists the sam
 			["alive"],
 		),
 	).toEqual([{ id: "alive", name: "Alive" }]);
+});
+
+test("roleMaySwitchModel matches VirtuAI admin/superuser gate", () => {
+	expect(roleMaySwitchModel("admin")).toBe(true);
+	expect(roleMaySwitchModel("superuser")).toBe(true);
+	expect(roleMaySwitchModel("user")).toBe(false);
+	expect(roleMaySwitchModel(null)).toBe(false);
+});
+
+test("clearVirtuaiAccount drops the LLM override", () => {
+	const env: Record<string, string | undefined> = {
+		VIRTUAI_TOKEN: "jwt",
+		VIRTUAI_LLM_MODEL: "claude-sonnet-4-6",
+		VIRTUAI_WORKSPACE_ID: "1",
+	};
+	clearVirtuaiAccount(env);
+	expect(env.VIRTUAI_LLM_MODEL).toBeUndefined();
 });
 
 test("mintVirtuaiCliToken posts the workspace with the console JWT", async () => {

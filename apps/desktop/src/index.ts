@@ -65,16 +65,20 @@ import {
 	clearVirtuaiAccount,
 	defaultVirtuaiServerForChannel,
 	fetchCompletionsAgentIds,
+	fetchCompletionsLlmModels,
 	fetchVirtuaiAgents,
+	fetchWorkspaceRoleForModelSwitch,
 	isVirtuaiShellMessage,
 	mintVirtuaiCliToken,
 	parseVirtuaiCredentials,
 	preferCompletionsAgents,
 	readVirtuaiSavedAgentId,
 	readVirtuaiServer,
+	roleMaySwitchModel,
 	VIRTUAI_CREDENTIALS_SCRIPT,
 	VIRTUAI_SERVER_CHOICES,
 	type VirtuaiAgentChoice,
+	type VirtuaiLlmChoice,
 	virtuaiAdminUrl,
 	virtuaiAgentsUrl,
 	virtuaiAuthUrl,
@@ -764,6 +768,45 @@ async function start(): Promise<void> {
 							agentApi.clearVirtuaiConversationBindings();
 						});
 					}
+				},
+				listVirtuaiLlmModels: async () => {
+					const server = process.env.VIRTUAI_SERVER?.trim();
+					const token = process.env.VIRTUAI_TOKEN?.trim();
+					const cliToken = process.env.VIRTUAI_CLI_TOKEN?.trim() ?? "";
+					const workspaceId = Number(process.env.VIRTUAI_WORKSPACE_ID);
+					let models: VirtuaiLlmChoice[] = [];
+					let canSwitch = false;
+					if (server && token && Number.isFinite(workspaceId) && workspaceId > 0) {
+						try {
+							const role = await fetchWorkspaceRoleForModelSwitch(server, token, workspaceId);
+							canSwitch = roleMaySwitchModel(role);
+						} catch {
+							canSwitch = false;
+						}
+					}
+					if (canSwitch && server && cliToken) {
+						try {
+							models = await fetchCompletionsLlmModels(server, cliToken);
+						} catch {
+							models = [];
+						}
+					}
+					const selected = process.env.VIRTUAI_LLM_MODEL?.trim() ?? "";
+					const listed = models.some((model) => model.id === selected);
+					if (selected && !listed) delete process.env.VIRTUAI_LLM_MODEL;
+					return {
+						models,
+						selectedId: listed ? selected : "",
+						canSwitch,
+					};
+				},
+				selectVirtuaiLlmModel: ({ modelId }): undefined => {
+					const id = modelId.trim();
+					if (!id) {
+						delete process.env.VIRTUAI_LLM_MODEL;
+						return;
+					}
+					process.env.VIRTUAI_LLM_MODEL = id;
 				},
 				getVirtuaiServer: () => ({
 					server: virtuaiServer ?? channelDefaultServer,

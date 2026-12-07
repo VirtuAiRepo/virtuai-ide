@@ -50,6 +50,7 @@ import { imagePasteDropHandlers, PromptImageChips, usePromptImages } from "./pro
 import type { ChatAttachment } from "./types";
 import type { ModelPreferences } from "./useModelPreferences";
 import { VirtuaiAgentPicker } from "./VirtuaiAgentPicker";
+import { VirtuaiModelPicker } from "./VirtuaiModelPicker";
 import { shortSessionId } from "./virtuaiSessionId";
 
 export type SubmitBehavior = "send" | "steer" | "followUp" | "interrupt";
@@ -645,6 +646,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 							{shortSessionId(sessionId)}
 						</button>
 						<VirtuaiAgentPicker />
+						<VirtuaiModelPicker />
 					</div>
 					<div className="col-start-3 row-start-2 flex shrink-0 items-center gap-4 self-end">
 						<IconButton
