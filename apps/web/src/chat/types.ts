@@ -20,7 +20,7 @@ export type ExtUiDialogRequest = Extract<
 	{ kind: "select" | "confirm" | "input" | "editor" }
 >;
 
-export type FailureRecovery = "try-again";
+export type FailureRecovery = "try-again" | "sign-in";
 
 export type ChatTurn =
 	| { kind: "user"; id: string; message: UserMessage; attachmentNames?: string[] }

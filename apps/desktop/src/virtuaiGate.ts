@@ -492,6 +492,15 @@ export function preferCompletionsAgents(
 	return completionsIds.map((id) => ({ id, name: id }));
 }
 
+/** Drop the console JWT so Sign in waits for a fresh login, not a stale localStorage hit. */
+export const VIRTUAI_CLEAR_SESSION_SCRIPT = `(() => {
+	try {
+		localStorage.removeItem("auth-token");
+		localStorage.removeItem("current-workspace");
+		window.__virtuaiAuthWatch = false;
+	} catch {}
+})();`;
+
 export const VIRTUAI_AUTH_WATCH = `(() => {
 	if (window.__virtuaiAuthWatch) return;
 	window.__virtuaiAuthWatch = true;
@@ -583,4 +592,99 @@ export function waitForVirtuaiLogin(input: {
 			window.webview.executeJavascript(VIRTUAI_AUTH_WATCH);
 		});
 	});
+}
+
+/** Wait until the console webview reports a VirtuAI session (existing or after Sign in). */
+export function waitForVirtuaiSession(input: {
+	webview: VirtuaiAuthWindow["webview"];
+	subscribe: (webviewId: number, listener: (detail: unknown) => void) => () => void;
+	/** Resolves without a session (user dismissed the window). */
+	abort?: Promise<void>;
+}): Promise<boolean> {
+	return new Promise((resolve) => {
+		let done = false;
+		const finish = (ok: boolean) => {
+			if (done) return;
+			done = true;
+			unsubscribe();
+			abortWatch?.();
+			resolve(ok);
+		};
+		const unsubscribe = input.subscribe(input.webview.id, (detail) => {
+			if (isVirtuaiSession(detail)) finish(true);
+		});
+		const inject = () => input.webview.executeJavascript(VIRTUAI_AUTH_WATCH);
+		inject();
+		input.webview.on("dom-ready", inject);
+		const abortWatch = input.abort
+			? (() => {
+					let cancelled = false;
+					void input.abort?.then(() => {
+						if (!cancelled) finish(false);
+					});
+					return () => {
+						cancelled = true;
+					};
+				})()
+			: null;
+	});
+}
+
+/** Read console JWT + workspace from the session webview (or null on timeout). */
+export function readVirtuaiCredentialsFromWebview(input: {
+	webview: Pick<VirtuaiAuthWindow["webview"], "id" | "executeJavascript">;
+	subscribe: (webviewId: number, listener: (detail: unknown) => void) => () => void;
+	timeoutMs?: number;
+}): Promise<VirtuaiCredentials | null> {
+	const timeoutMs = input.timeoutMs ?? 4000;
+	return new Promise((resolve) => {
+		let stop = () => {};
+		const timer = setTimeout(() => {
+			stop();
+			resolve(null);
+		}, timeoutMs);
+		stop = input.subscribe(input.webview.id, (detail) => {
+			const parsed = parseVirtuaiCredentials(detail);
+			if (!parsed) return;
+			clearTimeout(timer);
+			stop();
+			resolve(parsed);
+		});
+		input.webview.executeJavascript(VIRTUAI_CREDENTIALS_SCRIPT);
+	});
+}
+
+/**
+ * Load agents + mint a CLI token, then write them into `env`.
+ * Returns whether a CLI token was minted (Completions-ready).
+ */
+export async function settleVirtuaiSession(input: {
+	origin: string;
+	credentials: VirtuaiCredentials;
+	env: Record<string, string | undefined>;
+	fetchImpl?: typeof fetch;
+}): Promise<{ agents: VirtuaiAgentChoice[]; cliToken: string | null; ok: boolean }> {
+	const fetchImpl = input.fetchImpl ?? fetch;
+	let agents: VirtuaiAgentChoice[] = [];
+	try {
+		agents = await fetchVirtuaiAgents(input.origin, input.credentials, fetchImpl);
+	} catch {
+		agents = [];
+	}
+	let cliToken: string | null = null;
+	try {
+		cliToken = await mintVirtuaiCliToken(input.origin, input.credentials, fetchImpl);
+	} catch {
+		cliToken = null;
+	}
+	if (cliToken) {
+		try {
+			const completionsIds = await fetchCompletionsAgentIds(input.origin, cliToken, fetchImpl);
+			agents = preferCompletionsAgents(agents, completionsIds);
+		} catch {
+			// Console list stands when Completions is unreachable.
+		}
+	}
+	applyVirtuaiAccount(input.env, input.credentials, agents, cliToken, input.origin);
+	return { agents, cliToken, ok: Boolean(cliToken) };
 }

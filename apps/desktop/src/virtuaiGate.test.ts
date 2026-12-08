@@ -21,7 +21,10 @@ import {
 	virtuaiMcpUrl,
 	virtuaiOrigin,
 	virtuaiSkillsUrl,
+	readVirtuaiCredentialsFromWebview,
+	settleVirtuaiSession,
 	waitForVirtuaiLogin,
+	waitForVirtuaiSession,
 	writeVirtuaiSavedAgentId,
 	writeVirtuaiServerOverride,
 } from "./virtuaiGate";
@@ -241,6 +244,91 @@ test("clearVirtuaiAccount drops the LLM override", () => {
 	};
 	clearVirtuaiAccount(env);
 	expect(env.VIRTUAI_LLM_MODEL).toBeUndefined();
+});
+
+test("waitForVirtuaiSession resolves when the console reports a session", async () => {
+	let script = "";
+	const pending = waitForVirtuaiSession({
+		webview: {
+			id: 9,
+			on: () => {},
+			executeJavascript: (value) => {
+				script = value;
+			},
+		},
+		subscribe: (_id, listener) => {
+			queueMicrotask(() => listener({ type: "virtuai-session" }));
+			return () => {};
+		},
+	});
+	await expect(pending).resolves.toBe(true);
+	expect(script).toContain("auth-token");
+});
+
+test("waitForVirtuaiSession resolves false when aborted", async () => {
+	let abort!: () => void;
+	const abortPromise = new Promise<void>((resolve) => {
+		abort = resolve;
+	});
+	const pending = waitForVirtuaiSession({
+		webview: {
+			id: 10,
+			on: () => {},
+			executeJavascript: () => {},
+		},
+		subscribe: () => () => {},
+		abort: abortPromise,
+	});
+	queueMicrotask(() => abort());
+	await expect(pending).resolves.toBe(false);
+});
+
+test("readVirtuaiCredentialsFromWebview returns the console JWT", async () => {
+	const credentials = readVirtuaiCredentialsFromWebview({
+		webview: {
+			id: 11,
+			executeJavascript: () => {},
+		},
+		subscribe: (_id, listener) => {
+			queueMicrotask(() =>
+				listener({
+					type: "virtuai-credentials",
+					token: "jwt",
+					workspaceId: 4,
+					workspaceSlug: "default",
+				}),
+			);
+			return () => {};
+		},
+	});
+	await expect(credentials).resolves.toEqual({
+		token: "jwt",
+		workspaceId: 4,
+		workspaceSlug: "default",
+	});
+});
+
+test("settleVirtuaiSession mints a CLI token and writes the env", async () => {
+	const env: Record<string, string | undefined> = {};
+	const fetchImpl = (async (url: string) => {
+		if (String(url).includes("/api/cli/user-token")) {
+			return new Response(JSON.stringify({ token: "cli-minted" }));
+		}
+		if (String(url).includes("/v1/models")) {
+			return new Response(JSON.stringify({ data: [{ id: "agent-a" }] }));
+		}
+		return new Response(JSON.stringify({ agents: [{ agent_id: "agent-a", name: "Ada" }] }));
+	}) as typeof fetch;
+	const settled = await settleVirtuaiSession({
+		origin: "https://virtuai.test",
+		credentials: { token: "jwt", workspaceId: 4, workspaceSlug: "default" },
+		env,
+		fetchImpl,
+	});
+	expect(settled.ok).toBe(true);
+	expect(settled.cliToken).toBe("cli-minted");
+	expect(env.VIRTUAI_CLI_TOKEN).toBe("cli-minted");
+	expect(env.VIRTUAI_AGENT_ID).toBe("agent-a");
 });
 
 test("mintVirtuaiCliToken posts the workspace with the console JWT", async () => {

@@ -425,6 +425,7 @@
 	"chat.turn.showMore": "展开",
 	"chat.turn.showSkillInstructions": "显示 {{skill}} 的指令",
 	"chat.turn.skill": "Skill",
+	"chat.turn.signIn": "登录",
 	"chat.turn.tryAgain": "重试",
 	"chat.turn.viewAttachment": "查看附件 {{label}}",
 	"chat.view.deleteFailed": "无法删除会话",

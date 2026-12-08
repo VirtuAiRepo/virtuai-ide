@@ -8,6 +8,7 @@ import {
 	RiEyeLine as Eye,
 	RiFileTextLine as FileText,
 	RiContractUpDownLine as FoldVertical,
+	RiLoginBoxLine as LogIn,
 	RiLoopRightLine as RotateCw,
 	RiStackLine as Stack,
 	RiToolsLine as Wrench,
@@ -61,6 +62,7 @@ function ChatTurnViewImpl({
 	onReviewTurn,
 	onReveal,
 	onTryAgain,
+	onSignIn,
 	stillRunning,
 }: {
 	row: ChatRow;
@@ -73,6 +75,7 @@ function ChatTurnViewImpl({
 	onReviewTurn?: ((scope: GitDiffScope) => void) | undefined;
 	onReveal?: ((tab: "specs" | "changes") => void) | undefined;
 	onTryAgain?: (() => void) | undefined;
+	onSignIn?: (() => void) | undefined;
 	/** Live-resource deep link for this chat's latest turn divider only. */
 	stillRunning?: StillRunning | undefined;
 }) {
@@ -93,7 +96,10 @@ function ChatTurnViewImpl({
 				<ErrorTurn
 					text={row.text}
 					failure={row.failure}
-					onTryAgain={row.recovery === "try-again" ? onTryAgain : undefined}
+					onTryAgain={
+						row.recovery === "try-again" || row.recovery === "sign-in" ? onTryAgain : undefined
+					}
+					onSignIn={row.recovery === "sign-in" ? onSignIn : undefined}
 				/>
 			);
 		case "compaction":
@@ -598,10 +604,12 @@ function ErrorTurn({
 	text,
 	failure,
 	onTryAgain,
+	onSignIn,
 }: {
 	text: string;
 	failure?: AssistantFailure | undefined;
 	onTryAgain?: (() => void) | undefined;
+	onSignIn?: (() => void) | undefined;
 }) {
 	const t = useT();
 	return (
@@ -616,17 +624,30 @@ function ErrorTurn({
 					{errorTurnText(t, { text, failure })}
 				</span>
 			</div>
-			{onTryAgain ? (
-				<div className="flex justify-end">
-					<Button
-						variant="outline"
-						size="m"
-						iconLeft={RotateCw}
-						data-testid="agent-try-again"
-						onClick={onTryAgain}
-					>
-						{t("chat.turn.tryAgain")}
-					</Button>
+			{onSignIn || onTryAgain ? (
+				<div className="flex justify-end gap-8">
+					{onSignIn ? (
+						<Button
+							variant="outline"
+							size="m"
+							iconLeft={LogIn}
+							data-testid="agent-sign-in"
+							onClick={onSignIn}
+						>
+							{t("chat.turn.signIn")}
+						</Button>
+					) : null}
+					{onTryAgain ? (
+						<Button
+							variant="outline"
+							size="m"
+							iconLeft={RotateCw}
+							data-testid="agent-try-again"
+							onClick={onTryAgain}
+						>
+							{t("chat.turn.tryAgain")}
+						</Button>
+					) : null}
 				</div>
 			) : null}
 		</div>

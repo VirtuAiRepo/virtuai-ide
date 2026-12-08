@@ -23,3 +23,11 @@ export function openVirtuaiMcp(): boolean {
 export function openVirtuaiAgents(): boolean {
 	return callBridge("openAgents");
 }
+
+/**
+ * Ask the desktop host to re-open VirtuAI login and mint a CLI token.
+ * Returns false when the bridge is absent (browser build).
+ */
+export function signInVirtuaiAgain(): boolean {
+	return callBridge("signInAgain");
+}

@@ -996,6 +996,31 @@ test("a turn that ends in a provider error surfaces the error (not a false ✓ D
 	expect(after.turns.some((t) => t.kind === "system" && t.text === undefined)).toBe(false);
 });
 
+test("a missing or expired VirtuAI CLI login offers Sign in recovery", () => {
+	const store = useAppStore.getState();
+	store.openChatSession("ws1", "a", null, "medium");
+	store.handlePiEvent(agentStart, "a");
+	store.handlePiEvent(
+		agentSettled({
+			stopReason: "error",
+			errorMessage: "VirtuAI CLI login is missing. Sign in again.",
+		}),
+		"a",
+	);
+	expect(failureRecovery("a")).toBe("sign-in");
+
+	store.openChatSession("ws1", "b", null, "medium");
+	store.handlePiEvent(agentStart, "b");
+	store.handlePiEvent(
+		agentSettled({
+			stopReason: "error",
+			errorMessage: "VirtuAI session expired. Sign in again.",
+		}),
+		"b",
+	);
+	expect(failureRecovery("b")).toBe("sign-in");
+});
+
 test("a run's closer lands before a mid-run result that woke nobody, as hydration orders it", () => {
 	const store = useAppStore.getState();
 	const stopped = {
