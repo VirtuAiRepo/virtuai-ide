@@ -7,8 +7,10 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type ChatLocationRequest, useAppStore } from "@/store";
 import { getTransport } from "@/transport";
+import { type ScopeKind, scopesForResult } from "./historyScopes";
 
 export type { ChatLocationRequest };
+export { SCOPE_ORDER, scopesForResult, type ScopeKind } from "./historyScopes";
 
 export type HistoryStage = "compact" | "zoomed";
 
@@ -25,9 +27,6 @@ export interface HistorySearchState {
 export type HistorySelection =
 	| { kind: "prompt"; hit: PromptHit }
 	| { kind: "message"; hit: MessageHit };
-
-export const SCOPE_ORDER = ["chat", "workspace", "project", "all"] as const;
-export type ScopeKind = (typeof SCOPE_ORDER)[number];
 
 function buildScope(
 	kind: ScopeKind,
@@ -157,6 +156,15 @@ export function useHistorySearch(
 		});
 	}, [stage, result]);
 
+	// When VirtuAI (or another backend) reports fewer scopes, drop Project/Everywhere
+	// instead of leaving a menu whose options all return the same list.
+	useEffect(() => {
+		const allowed = scopesForResult(result);
+		if (!allowed.includes(scopeKind)) {
+			setScopeKind(allowed[0] ?? "workspace");
+		}
+	}, [result, scopeKind]);
+
 	const openOverlay = useCallback((seedQuery: string) => {
 		setOpen(true);
 		setStage("compact");
@@ -184,9 +192,13 @@ export function useHistorySearch(
 	);
 
 	const cycleScope = useCallback(() => {
-		setScopeKind((k) => SCOPE_ORDER[(SCOPE_ORDER.indexOf(k) + 1) % SCOPE_ORDER.length] ?? k);
+		setScopeKind((k) => {
+			const order = scopesForResult(result);
+			const next = order[(order.indexOf(k) + 1) % order.length] ?? k;
+			return next;
+		});
 		resetForParamsChange();
-	}, [resetForParamsChange]);
+	}, [resetForParamsChange, result]);
 
 	const setScope = useCallback(
 		(kind: ScopeKind) => {

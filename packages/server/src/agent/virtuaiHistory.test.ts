@@ -49,6 +49,65 @@ test("searchVirtuaiConversations lists the agent conversations from the server",
 		projectId: "proj-1",
 	});
 	expect(result.messages).toEqual([]);
+	expect(result.availableScopes).toEqual(["chat", "workspace"]);
+});
+
+test("searchVirtuaiConversations chat scope keeps only the bound Completions conversation", async () => {
+	bindVirtuaiConversation("ide-tab-1", "conv-bound");
+	const fetchImpl = (async () =>
+		new Response(
+			JSON.stringify([
+				{
+					id: 1,
+					session_id: "conv-bound",
+					agent_id: "agent-1",
+					title: "Bound",
+					last_message_at: "2026-11-02T12:00:00.000Z",
+				},
+				{
+					id: 2,
+					session_id: "conv-other",
+					agent_id: "agent-1",
+					title: "other",
+					last_message_at: "2026-11-02T11:00:00.000Z",
+				},
+			]),
+		)) as typeof fetch;
+	const result = await searchVirtuaiConversations(
+		"",
+		"ws-ide",
+		"proj-1",
+		50,
+		env,
+		fetchImpl,
+		{ kind: "chat", sessionId: "ide-tab-1" },
+	);
+	expect(result.prompts.map((p) => p.sessionId)).toEqual(["conv-bound"]);
+	clearVirtuaiConversationBindings();
+});
+
+test("searchVirtuaiConversations reports no-agent when console JWT lacks an agent", async () => {
+	const result = await searchVirtuaiConversations(
+		"",
+		"ws-ide",
+		undefined,
+		50,
+		{ ...env, VIRTUAI_AGENT_ID: "" },
+		(async () => {
+			throw new Error("must not fetch");
+		}) as typeof fetch,
+	);
+	expect(result).toMatchObject({
+		prompts: [],
+		emptyReason: "no-agent",
+		availableScopes: ["chat", "workspace"],
+	});
+});
+
+test("searchVirtuaiConversations empty agent list uses no-conversations, not no-matches", async () => {
+	const fetchImpl = (async () => new Response(JSON.stringify([]))) as typeof fetch;
+	const result = await searchVirtuaiConversations("", "ws-ide", "proj-1", 50, env, fetchImpl);
+	expect(result.emptyReason).toBe("no-conversations");
 });
 
 test("messagesToTranscript keeps user and assistant turns", () => {
