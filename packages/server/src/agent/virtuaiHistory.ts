@@ -3,7 +3,11 @@
  * Uses the console JWT + workspace id — never IDE-local history.search.
  */
 
-import type { HistorySearchResult, PromptHit } from "@thinkrail/contracts";
+import type {
+	HistoryScope,
+	HistorySearchResult,
+	PromptHit,
+} from "@thinkrail/contracts";
 
 export interface VirtuaiConversationRow {
 	id: number;
@@ -24,6 +28,9 @@ export interface VirtuaiMessageRow {
 	timestamp: string;
 }
 
+/** Scopes that mean something when history is served from VirtuAI Completions. */
+export const VIRTUAI_HISTORY_SCOPES: Array<HistoryScope["kind"]> = ["chat", "workspace"];
+
 function liveEnv(): Record<string, string | undefined> {
 	const proc = Reflect.get(globalThis, "process") as
 		| { env?: Record<string, string | undefined> }
@@ -40,6 +47,17 @@ export function virtuaiHistoryAccount(
 	const agentId = env.VIRTUAI_AGENT_ID?.trim() ?? "";
 	if (!server || !token || !workspaceId || !agentId) return null;
 	return { server, token, workspaceId, agentId };
+}
+
+/** Console session present but no agent selected yet — history cannot list. */
+export function virtuaiHistoryNeedsAgent(
+	env: Record<string, string | undefined> = liveEnv(),
+): boolean {
+	const server = env.VIRTUAI_SERVER?.trim() ?? "";
+	const token = env.VIRTUAI_TOKEN?.trim() ?? "";
+	const workspaceId = env.VIRTUAI_WORKSPACE_ID?.trim() ?? "";
+	const agentId = env.VIRTUAI_AGENT_ID?.trim() ?? "";
+	return Boolean(server && token && workspaceId && !agentId);
 }
 
 function headers(account: { token: string; workspaceId: string }): HeadersInit {
@@ -75,6 +93,20 @@ export function conversationToPromptHit(
 	};
 }
 
+function emptyVirtuaiResult(
+	emptyReason: NonNullable<HistorySearchResult["emptyReason"]>,
+): HistorySearchResult {
+	return {
+		prompts: [],
+		messages: [],
+		promptTotal: 0,
+		messageTotal: 0,
+		indexing: false,
+		availableScopes: VIRTUAI_HISTORY_SCOPES,
+		emptyReason,
+	};
+}
+
 export async function searchVirtuaiConversations(
 	query: string,
 	ideWorkspaceId: string,
@@ -82,7 +114,11 @@ export async function searchVirtuaiConversations(
 	limit = 50,
 	env: Record<string, string | undefined> = liveEnv(),
 	fetchImpl: typeof fetch = fetch,
+	scope: HistoryScope | undefined = undefined,
 ): Promise<HistorySearchResult> {
+	if (virtuaiHistoryNeedsAgent(env)) {
+		return emptyVirtuaiResult("no-agent");
+	}
 	const account = virtuaiHistoryAccount(env);
 	if (!account) {
 		return { prompts: [], messages: [], promptTotal: 0, messageTotal: 0, indexing: false };
@@ -95,14 +131,31 @@ export async function searchVirtuaiConversations(
 		{ headers: headers(account) },
 	);
 	if (!response.ok) throw new Error(`VirtuAI history HTTP ${response.status}`);
-	const rows = (await response.json()) as VirtuaiConversationRow[];
+	let rows = (await response.json()) as VirtuaiConversationRow[];
+
+	// VirtuAI Completions is one agent at a time. "This chat" narrows to the
+	// Completions conversation bound to this IDE tab; Workspace (and the
+	// unused Project/Everywhere labels) mean "this agent's conversations".
+	if (scope?.kind === "chat") {
+		const bound = virtuaiConversationFor(scope.sessionId);
+		rows = bound ? rows.filter((row) => row.session_id === bound) : [];
+	}
+
 	const prompts = rows.map((row) => conversationToPromptHit(row, ideWorkspaceId, projectId));
+	const emptyReason =
+		prompts.length > 0
+			? undefined
+			: q
+				? ("no-matches" as const)
+				: ("no-conversations" as const);
 	return {
 		prompts,
 		messages: [],
 		promptTotal: prompts.length,
 		messageTotal: 0,
 		indexing: false,
+		availableScopes: VIRTUAI_HISTORY_SCOPES,
+		...(emptyReason ? { emptyReason } : {}),
 	};
 }
 

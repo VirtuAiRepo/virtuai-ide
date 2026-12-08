@@ -1898,12 +1898,22 @@ export const MAX_HISTORY_LIMIT = 200;
 
 export const MAX_HISTORY_QUERY_LENGTH = 200;
 
+export type HistoryEmptyReason = "no-matches" | "no-conversations" | "no-agent";
+
 export interface HistorySearchResult {
 	prompts: PromptHit[];
 	messages: MessageHit[];
 	promptTotal: number;
 	messageTotal: number;
 	indexing: boolean;
+	/**
+	 * Scopes the UI should offer for this result. When VirtuAI owns the chat,
+	 * only `chat` (this conversation) and `workspace` (this agent) apply —
+	 * Project/Everywhere are IDE-local concepts and must not appear as if they filter.
+	 */
+	availableScopes?: Array<HistoryScope["kind"]>;
+	/** Why the list is empty, when it is — so the overlay does not say "no matches" for an empty agent. */
+	emptyReason?: HistoryEmptyReason;
 }
 
 export type TemplateScope = "global" | "project";

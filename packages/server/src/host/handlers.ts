@@ -1410,7 +1410,18 @@ const handlers: WsHandlers = {
 			if (workspaceId && !projectId) {
 				projectId = listAllWorkspaceRecords().find((ws) => ws.id === workspaceId)?.projectId;
 			}
-			return searchVirtuaiConversations(p.query, workspaceId, projectId, clampLimit(p.limit));
+			// VirtuAI Completions history is per agent (and optionally this chat).
+			// Project/Everywhere do not map to other VirtuAI tenants — the search
+			// function treats them as agent-wide and reports availableScopes.
+			return searchVirtuaiConversations(
+				p.query,
+				workspaceId,
+				projectId,
+				clampLimit(p.limit),
+				undefined,
+				undefined,
+				p.scope,
+			);
 		}
 		const { filter, labels } = buildHistoryScope(p.scope, listProjects(), (projectId) =>
 			listWorkspaceRecords(projectId),

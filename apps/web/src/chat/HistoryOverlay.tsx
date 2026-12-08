@@ -24,7 +24,7 @@ import {
 	type HistorySelection,
 	jumpTarget,
 	resolveHistorySelection,
-	SCOPE_ORDER,
+	scopesForResult,
 } from "./useHistorySearch";
 
 const SCOPE_LABELS = {
@@ -545,8 +545,16 @@ function HistoryPicker({
 					) : null}
 				</div>
 			) : isEmpty ? (
-				<div className="p-12 text-center text-text-muted tr-text-ui">
-					{t("chat.history.noMatches")}
+				<div
+					data-testid="history-empty"
+					data-reason={result.emptyReason ?? (query.trim() ? "no-matches" : "no-conversations")}
+					className="p-12 text-center text-text-muted tr-text-ui"
+				>
+					{result.emptyReason === "no-agent"
+						? t("chat.history.noAgent")
+						: result.emptyReason === "no-conversations" || !query.trim()
+							? t("chat.history.noConversations")
+							: t("chat.history.noMatches")}
 				</div>
 			) : null}
 		</>
@@ -575,7 +583,11 @@ function HistoryPicker({
 						data-scope={scope.kind}
 						className="flex shrink-0 items-center gap-4 rounded-full border border-border-default bg-container-workspace-bg px-8 py-2 text-text-muted tr-text-metadata outline-none hover:bg-control-bg-hovered"
 					>
-						<span>{t(SCOPE_LABELS[scope.kind])}</span>
+						<span>
+							{result?.availableScopes && scope.kind === "workspace"
+								? t("chat.history.scope.agent")
+								: t(SCOPE_LABELS[scope.kind])}
+						</span>
 						<span className="text-text-muted">⌃R</span>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent
@@ -585,7 +597,7 @@ function HistoryPicker({
 							inputRef.current?.focus();
 						}}
 					>
-						{SCOPE_ORDER.map((kind) => (
+						{scopesForResult(result).map((kind) => (
 							<DropdownMenuItem
 								key={kind}
 								data-testid="history-scope-option"
@@ -593,7 +605,15 @@ function HistoryPicker({
 								onSelect={() => onSetScope(kind)}
 							>
 								<Check className={kind === scope.kind ? "size-14" : "size-14 invisible"} />
-								<span>{t(SCOPE_MENU_LABELS[kind])}</span>
+								<span>
+									{result?.availableScopes
+										? t(
+												kind === "workspace"
+													? "chat.history.scopeMenu.agent"
+													: SCOPE_MENU_LABELS[kind],
+											)
+										: t(SCOPE_MENU_LABELS[kind])}
+								</span>
 							</DropdownMenuItem>
 						))}
 					</DropdownMenuContent>
