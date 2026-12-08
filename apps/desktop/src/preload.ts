@@ -171,6 +171,10 @@ Object.defineProperty(globals, "__VIRTUAI_DESKTOP__", {
 		selectLlmModel: (modelId: string) => rpc.request.selectVirtuaiLlmModel({ modelId }),
 		getServer: () => rpc.request.getVirtuaiServer(),
 		setServer: (server: string) => rpc.request.setVirtuaiServer({ server }),
+		/** Re-open VirtuAI login and mint a fresh CLI token without restarting. */
+		signInAgain: () => {
+			electroview.rpc?.send.reloginVirtuai();
+		},
 		/** Leave ThinkRail Dev and show the workspace web chat. */
 		switchToChat: () => {
 			electroview.rpc?.send.switchVirtuaiShell({ mode: "chat" });

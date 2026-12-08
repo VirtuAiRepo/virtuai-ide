@@ -31,6 +31,11 @@ export function isModelUnavailableError(message: string): boolean {
 	return MODEL_UNAVAILABLE.some((pattern) => pattern.test(message));
 }
 
+/** Missing or expired VirtuAI CLI login — desktop shows Sign in, not Try again. */
+export function isVirtuaiAuthError(message: string): boolean {
+	return /VirtuAI CLI login is missing/i.test(message) || /VirtuAI session expired/i.test(message);
+}
+
 export function errorTurnText(
 	t: Translator,
 	turn: { text: string; failure?: AssistantFailure | undefined },

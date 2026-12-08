@@ -69,13 +69,13 @@ import {
 	fetchVirtuaiAgents,
 	fetchWorkspaceRoleForModelSwitch,
 	isVirtuaiShellMessage,
-	mintVirtuaiCliToken,
-	parseVirtuaiCredentials,
 	preferCompletionsAgents,
+	readVirtuaiCredentialsFromWebview,
 	readVirtuaiSavedAgentId,
 	readVirtuaiServer,
 	roleMaySwitchModel,
-	VIRTUAI_CREDENTIALS_SCRIPT,
+	settleVirtuaiSession,
+	VIRTUAI_CLEAR_SESSION_SCRIPT,
 	VIRTUAI_SERVER_CHOICES,
 	type VirtuaiAgentChoice,
 	type VirtuaiLlmChoice,
@@ -86,6 +86,7 @@ import {
 	virtuaiMcpUrl,
 	virtuaiSkillsUrl,
 	waitForVirtuaiLogin,
+	waitForVirtuaiSession,
 	writeVirtuaiSavedAgentId,
 	writeVirtuaiServerOverride,
 } from "./virtuaiGate";
@@ -381,6 +382,8 @@ async function start(): Promise<void> {
 	let releaseSession = false;
 	let virtuaiAgents: VirtuaiAgentChoice[] = [];
 	let virtuaiWorkspaceSlug = "";
+	let reloginInFlight: Promise<{ ok: boolean }> | null = null;
+	let dismissRelogin: (() => void) | null = null;
 	const virtuaiRunner = new VirtuaiRunner({
 		onEvent: (event) => {
 			if (event.type === "state" || (event.type === "status" && event.state)) {
@@ -483,6 +486,7 @@ async function start(): Promise<void> {
 				window.on("will-close", (event) => {
 					if (!sessionHeld || releaseSession) return;
 					(event as { response?: { allow: boolean } }).response = { allow: false };
+					dismissRelogin?.();
 					shell.showDev();
 				});
 				const rememberChatUrl = (event: { data?: { detail?: unknown } }) => {
@@ -527,45 +531,18 @@ async function start(): Promise<void> {
 		sessionHeld = true;
 		const loginWindow = sessionWindow;
 		if (loginWindow) {
-			const credentials = await new Promise<ReturnType<typeof parseVirtuaiCredentials>>(
-				(resolve) => {
-					let stop = () => {};
-					const timer = setTimeout(() => {
-						stop();
-						resolve(null);
-					}, 4000);
-					stop = onWebview(loginWindow.webview.id, (detail) => {
-						const parsed = parseVirtuaiCredentials(detail);
-						if (!parsed) return;
-						clearTimeout(timer);
-						stop();
-						resolve(parsed);
-					});
-					loginWindow.webview.executeJavascript(VIRTUAI_CREDENTIALS_SCRIPT);
-				},
-			);
+			const credentials = await readVirtuaiCredentialsFromWebview({
+				webview: loginWindow.webview,
+				subscribe: onWebview,
+			});
 			if (credentials) {
 				virtuaiWorkspaceSlug = credentials.workspaceSlug?.trim() ?? "";
-				try {
-					virtuaiAgents = await fetchVirtuaiAgents(virtuaiServer, credentials);
-				} catch {
-					virtuaiAgents = [];
-				}
-				let cliToken: string | null = null;
-				try {
-					cliToken = await mintVirtuaiCliToken(virtuaiServer, credentials);
-				} catch {
-					cliToken = null;
-				}
-				if (cliToken) {
-					try {
-						const completionsIds = await fetchCompletionsAgentIds(virtuaiServer, cliToken);
-						virtuaiAgents = preferCompletionsAgents(virtuaiAgents, completionsIds);
-					} catch {
-						// Console list stands when Completions is unreachable.
-					}
-				}
-				applyVirtuaiAccount(process.env, credentials, virtuaiAgents, cliToken, virtuaiServer);
+				const settled = await settleVirtuaiSession({
+					origin: virtuaiServer,
+					credentials,
+					env: process.env,
+				});
+				virtuaiAgents = settled.agents;
 				const settledAgent = process.env.VIRTUAI_AGENT_ID?.trim();
 				if (settledAgent) {
 					writeVirtuaiSavedAgentId(
@@ -576,7 +553,7 @@ async function start(): Promise<void> {
 					);
 				}
 				console.error(
-					`[desktop] VirtuAI chat agents: ${virtuaiAgents.length}; CLI token: ${cliToken ? "yes" : "no"}`,
+					`[desktop] VirtuAI chat agents: ${virtuaiAgents.length}; CLI token: ${settled.cliToken ? "yes" : "no"}`,
 				);
 			} else {
 				console.error("[desktop] VirtuAI session was not readable");
@@ -841,6 +818,112 @@ async function start(): Promise<void> {
 				},
 			},
 			messages: {
+				reloginVirtuai: () => {
+					if (reloginInFlight) return;
+					reloginInFlight = (async () => {
+						const server = virtuaiServer;
+						const window = sessionWindow;
+						if (!server || !window) return { ok: false };
+						clearVirtuaiAccount(process.env);
+						virtuaiAgents = [];
+						const subscribeLogin = (webviewId: number, listener: (detail: unknown) => void) => {
+							const names = [`did-navigate-in-page-${webviewId}`, `host-message-${webviewId}`];
+							const wrapped = (event: { data?: { detail?: unknown } }) =>
+								listener(event.data?.detail);
+							for (const name of names) Electrobun.events.on(name, wrapped);
+							return () => {
+								for (const name of names) Electrobun.events.off(name, wrapped);
+							};
+						};
+						const finishOk = async (
+							credentials: NonNullable<
+								Awaited<ReturnType<typeof readVirtuaiCredentialsFromWebview>>
+							>,
+						) => {
+							virtuaiWorkspaceSlug = credentials.workspaceSlug?.trim() ?? "";
+							const settled = await settleVirtuaiSession({
+								origin: server,
+								credentials,
+								env: process.env,
+							});
+							virtuaiAgents = settled.agents;
+							const settledAgent = process.env.VIRTUAI_AGENT_ID?.trim();
+							if (settledAgent) {
+								writeVirtuaiSavedAgentId(
+									virtuaiConfigPath,
+									settledAgent,
+									readUserDataFile,
+									writeUserDataFile,
+								);
+							}
+							console.error(
+								`[desktop] VirtuAI re-login: agents=${virtuaiAgents.length}; CLI token: ${settled.cliToken ? "yes" : "no"}`,
+							);
+							if (!settled.ok) return false;
+							window.hide();
+							mainWindow.activate();
+							shell.showDev();
+							try {
+								const ideWorkspaces = join(homedir(), ".virtuai/ide/workspaces.json");
+								if (existsSync(ideWorkspaces)) {
+									const listed = JSON.parse(readFileSync(ideWorkspaces, "utf8")) as Array<{
+										worktreePath?: string;
+										lastActiveAt?: number;
+									}>;
+									const newest = [...listed].sort(
+										(a, b) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0),
+									)[0];
+									if (newest?.worktreePath) startVirtuaiRunner(newest.worktreePath);
+								}
+							} catch (error) {
+								console.error("[desktop] could not warm virtuai run after re-login", error);
+							}
+							return true;
+						};
+						window.webview.loadURL(virtuaiAuthUrl(server));
+						window.show();
+						const abort = new Promise<void>((resolve) => {
+							dismissRelogin = resolve;
+						});
+						// Prefer reminting from an intact console session (CLI token missing/expired).
+						let sessionOk = await waitForVirtuaiSession({
+							webview: window.webview,
+							subscribe: subscribeLogin,
+							abort,
+						});
+						if (sessionOk) {
+							const existing = await readVirtuaiCredentialsFromWebview({
+								webview: window.webview,
+								subscribe: onWebview,
+								timeoutMs: 10_000,
+							});
+							if (existing && (await finishOk(existing))) {
+								dismissRelogin = null;
+								return { ok: true };
+							}
+						}
+						// Console session was missing or rejected — force a fresh login.
+						window.webview.executeJavascript(VIRTUAI_CLEAR_SESSION_SCRIPT);
+						window.webview.loadURL(virtuaiAuthUrl(server));
+						sessionOk = await waitForVirtuaiSession({
+							webview: window.webview,
+							subscribe: subscribeLogin,
+							abort,
+						});
+						dismissRelogin = null;
+						if (!sessionOk) return { ok: false };
+						const credentials = await readVirtuaiCredentialsFromWebview({
+							webview: window.webview,
+							subscribe: onWebview,
+							timeoutMs: 10_000,
+						});
+						if (!credentials) return { ok: false };
+						return { ok: await finishOk(credentials) };
+					})().finally(() => {
+						reloginInFlight = null;
+						dismissRelogin = null;
+					});
+				},
 				titleBarDoubleClick: () => {
 					if (titleBarProbePath) {
 						titleBarProbe.received += 1;

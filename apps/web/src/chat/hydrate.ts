@@ -9,7 +9,7 @@ import {
 	readToolResponseMessage,
 } from "@thinkrail/contracts";
 import { userText } from "../lib";
-import { assistantFailure } from "./assistantFailure";
+import { assistantFailure, isVirtuaiAuthError } from "./assistantFailure";
 import { insertRoundCloser } from "./roundCloser";
 import type { ChatTurn, ToolResultState } from "./types";
 
@@ -118,7 +118,7 @@ export function messagesToRuntime(
 					: crypto.randomUUID(),
 				text: failure.message,
 				failure: failure.failure,
-				recovery: "try-again",
+				recovery: isVirtuaiAuthError(failure.message) ? "sign-in" : "try-again",
 			})
 		: turns;
 

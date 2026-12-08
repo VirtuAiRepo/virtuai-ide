@@ -20,7 +20,7 @@ import {
 import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useNow } from "@/components/useNow";
-import { openVirtuaiMcp, openVirtuaiSkills } from "@/desktop/openVirtuaiSkills";
+import { openVirtuaiMcp, openVirtuaiSkills, signInVirtuaiAgain } from "@/desktop/openVirtuaiSkills";
 import { type ParsedTemplate, templateToSlashCommand, useTemplateCommandPicker } from "@/prompt";
 import {
 	EMPTY_RUNTIME,
@@ -807,6 +807,9 @@ export default function ChatView({
 		performSendRef.current = performSend;
 	});
 	const onTryAgain = useCallback(() => performSendRef.current(TRY_AGAIN_PROMPT, [], "send"), []);
+	const onSignIn = useCallback(() => {
+		signInVirtuaiAgain();
+	}, []);
 
 	return (
 		<div
@@ -868,6 +871,7 @@ export default function ChatView({
 				resultOpener={resultOpener}
 				markResultSeen={markResultSeen}
 				onTryAgain={onTryAgain}
+				onSignIn={onSignIn}
 				historyOpen={historyState.open}
 				inspectorOpen={inspectorOpen}
 				stillRunning={stillRunning}

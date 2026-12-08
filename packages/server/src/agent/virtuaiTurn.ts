@@ -1,10 +1,5 @@
 import type { PiEvent } from "@thinkrail/contracts";
-import {
-	applyHostCall,
-	hostCallFromTool,
-	type HostAsk,
-	type HostCall,
-} from "./hostDisk";
+import { applyHostCall, type HostAsk, type HostCall, hostCallFromTool } from "./hostDisk";
 import { applyTodoHostCall, isTodoHostTool } from "./hostTodos";
 import { completionsSessionId } from "./planSession";
 
@@ -66,9 +61,7 @@ export function virtuaiReady(env?: Record<string, string | undefined>): boolean 
 }
 
 /** Console session is enough to own the chat rail; a turn still needs CLI + workdir. */
-export function virtuaiOwnsChat(
-	env: Record<string, string | undefined> = liveEnv(),
-): boolean {
+export function virtuaiOwnsChat(env: Record<string, string | undefined> = liveEnv()): boolean {
 	const server = env.VIRTUAI_SERVER?.trim() ?? "";
 	const token = env.VIRTUAI_TOKEN?.trim() ?? "";
 	const workspaceId = env.VIRTUAI_WORKSPACE_ID?.trim() ?? "";
@@ -85,6 +78,21 @@ export function abortVirtuaiTurn(sessionId: string): boolean {
 /** Completions rejects a deleted/ineligible agent with this copy (opencode_compat). */
 export function isUnknownAgentError(message: string): boolean {
 	return /Unknown agent/i.test(message);
+}
+
+/** Shown when the IDE has no CLI token to call Completions. */
+export const VIRTUAI_AUTH_MISSING_MESSAGE = "VirtuAI CLI login is missing. Sign in again.";
+/** Shown when Completions rejects the CLI token (HTTP 401). */
+export const VIRTUAI_AUTH_EXPIRED_MESSAGE = "VirtuAI session expired. Sign in again.";
+
+/** True for the two errors that need the desktop Sign in recovery, not Try again. */
+export function isVirtuaiAuthError(message: string): boolean {
+	return (
+		message === VIRTUAI_AUTH_MISSING_MESSAGE ||
+		message === VIRTUAI_AUTH_EXPIRED_MESSAGE ||
+		/VirtuAI CLI login is missing/i.test(message) ||
+		/VirtuAI session expired/i.test(message)
+	);
 }
 
 /** Agent ids Completions will accept for this CLI token's workspace. */
@@ -176,7 +184,7 @@ export async function runVirtuaiTurn(
 		settleError(
 			env.VIRTUAI_CLI_TOKEN?.trim()
 				? "No VirtuAI agent is available in this workspace."
-				: "VirtuAI CLI login is missing. Sign in again.",
+				: VIRTUAI_AUTH_MISSING_MESSAGE,
 		);
 		return;
 	}
@@ -321,9 +329,7 @@ export async function runVirtuaiTurn(
 					} as PiEvent);
 				} else {
 					const host = hostCallFromTool(name, args);
-					output = host
-						? await apply(host, workdir, ask)
-						: `This desktop does not run ${name}.`;
+					output = host ? await apply(host, workdir, ask) : `This desktop does not run ${name}.`;
 					if (host) {
 						emit({
 							type: "tool_execution_end",
@@ -359,9 +365,7 @@ export async function runVirtuaiTurn(
 			type: "message_end",
 			message: {
 				role: "assistant",
-				content: finalContent.length
-					? finalContent
-					: [{ type: "text", text: "" }],
+				content: finalContent.length ? finalContent : [{ type: "text", text: "" }],
 				stopReason: "stop",
 			},
 		} as PiEvent);
@@ -395,10 +399,7 @@ interface CompletionHandlers {
 	onText: (text: string) => void;
 	onReasoning: (text: string) => void;
 	onFinish: (reason: string) => void;
-	onTool: (
-		index: number,
-		patch: { id?: string; name?: string; arguments?: string },
-	) => void;
+	onTool: (index: number, patch: { id?: string; name?: string; arguments?: string }) => void;
 	onError: (message: string) => void;
 }
 
@@ -483,9 +484,7 @@ async function readCompletionStream(
 	} finally {
 		await reader.cancel().catch(() => {});
 	}
-	const calls = [...slots.entries()]
-		.sort((a, b) => a[0] - b[0])
-		.map(([, slot]) => slot);
+	const calls = [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, slot]) => slot);
 	return { calls, finish };
 }
 
@@ -549,7 +548,7 @@ async function failureText(response: Response): Promise<string> {
 	} catch {
 		detail = "";
 	}
-	if (response.status === 401) return "VirtuAI session expired. Sign in again.";
+	if (response.status === 401) return VIRTUAI_AUTH_EXPIRED_MESSAGE;
 	if (detail && !detail.startsWith("<")) return detail;
 	return `VirtuAI answered HTTP ${response.status}`;
 }

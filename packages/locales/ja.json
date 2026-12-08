@@ -398,6 +398,7 @@
 	"chat.turn.showMore": "もっと見る",
 	"chat.turn.showSkillInstructions": "{{skill}}の指示を表示",
 	"chat.turn.skill": "スキル",
+	"chat.turn.signIn": "サインイン",
 	"chat.turn.tryAgain": "再試行",
 	"chat.turn.viewAttachment": "添付ファイル{{label}}を表示",
 	"chat.view.deleteFailed": "チャットを削除できませんでした",

@@ -483,6 +483,7 @@
 	"chat.turn.showMore": "Показать больше",
 	"chat.turn.showSkillInstructions": "Показать инструкции для {{skill}}",
 	"chat.turn.skill": "Skill",
+	"chat.turn.signIn": "Войти",
 	"chat.turn.tryAgain": "Повторить",
 	"chat.turn.viewAttachment": "Просмотреть вложение {{label}}",
 	"chat.view.deleteFailed": "Не удалось удалить чат",

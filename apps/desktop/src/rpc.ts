@@ -57,6 +57,8 @@ export type DesktopRpc = {
 			openVirtuaiMcp: undefined;
 			openVirtuaiAgents: undefined;
 			switchVirtuaiShell: { mode: "chat" | "dev" };
+			/** Open VirtuAI login and mint a CLI token when the session is ready. */
+			reloginVirtuai: undefined;
 		};
 	};
 	webview: {

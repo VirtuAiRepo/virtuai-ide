@@ -460,6 +460,7 @@
 	"chat.turn.showMore": "Mostrar más",
 	"chat.turn.showSkillInstructions": "Mostrar las instrucciones de {{skill}}",
 	"chat.turn.skill": "Habilidad",
+	"chat.turn.signIn": "Iniciar sesión",
 	"chat.turn.tryAgain": "Reintentar",
 	"chat.turn.viewAttachment": "Ver el adjunto {{label}}",
 	"chat.view.deleteFailed": "No se pudo eliminar el chat",

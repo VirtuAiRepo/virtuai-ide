@@ -1,8 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
 import { applyLocale, currentTranslator } from "@thinkrail/locales/react";
-import { assistantFailure, errorTurnText } from "./assistantFailure";
+import { assistantFailure, errorTurnText, isVirtuaiAuthError } from "./assistantFailure";
 
 afterEach(() => applyLocale("en", {}));
+
+test("VirtuAI missing or expired CLI login is an auth error", () => {
+	expect(isVirtuaiAuthError("VirtuAI CLI login is missing. Sign in again.")).toBe(true);
+	expect(isVirtuaiAuthError("VirtuAI session expired. Sign in again.")).toBe(true);
+	expect(isVirtuaiAuthError("No VirtuAI agent is available in this workspace.")).toBe(false);
+	expect(isVirtuaiAuthError("429 rate limited")).toBe(false);
+});
 
 test("a run's failure is recorded as a kind plus the provider's own message", () => {
 	expect(assistantFailure({ stopReason: "error", errorMessage: "429 rate limited" })).toEqual({

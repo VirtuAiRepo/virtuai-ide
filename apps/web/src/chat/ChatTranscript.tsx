@@ -178,6 +178,7 @@ const ChatTranscript = forwardRef<
 		resultOpener: ChatActions["resultOpener"];
 		markResultSeen?: ChatActions["markResultSeen"];
 		onTryAgain: () => void;
+		onSignIn: () => void;
 		historyOpen: boolean;
 		inspectorOpen: boolean;
 		stillRunning: { count: number; onOpen: () => void } | undefined;
@@ -198,6 +199,7 @@ const ChatTranscript = forwardRef<
 		resultOpener,
 		markResultSeen,
 		onTryAgain,
+		onSignIn,
 		historyOpen,
 		inspectorOpen,
 		stillRunning,
@@ -689,6 +691,7 @@ const ChatTranscript = forwardRef<
 													onReveal={onReveal}
 													onReviewTurn={onReviewTurn}
 													onTryAgain={onTryAgain}
+													onSignIn={onSignIn}
 													stillRunning={row.id === latestDividerRowId ? stillRunning : undefined}
 												/>
 												{chatMessageOrder === "newest-first" &&

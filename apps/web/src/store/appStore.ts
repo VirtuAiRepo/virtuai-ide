@@ -67,7 +67,7 @@ import {
 import { t } from "@thinkrail/locales/react";
 import { create } from "zustand";
 import type { LoginState } from "../auth";
-import { assistantFailure } from "../chat/assistantFailure";
+import { assistantFailure, isVirtuaiAuthError } from "../chat/assistantFailure";
 import type { ChatMessageOrder } from "../chat/chatPreferences";
 import type { HydratedRuntime } from "../chat/hydrate";
 import { insertRoundCloser } from "../chat/roundCloser";
@@ -829,7 +829,7 @@ export function reduceSessionEvent(rt: SessionRuntime, event: PiEvent): SessionR
 						id: crypto.randomUUID(),
 						text: failure.message,
 						failure: failure.failure,
-						recovery: "try-again",
+						recovery: isVirtuaiAuthError(failure.message) ? "sign-in" : "try-again",
 					}
 				: { kind: "system", id: crypto.randomUUID(), endedAt: Date.now() };
 			return {

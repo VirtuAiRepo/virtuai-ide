@@ -7,7 +7,13 @@ import { jailPath } from "./hostDisk";
 import { listPlanItemsForTest } from "./hostTodos";
 import { planSessionId, planStoreRel } from "./planSession";
 import { bindVirtuaiConversation } from "./virtuaiHistory";
-import { runVirtuaiTurn, virtuaiAccount } from "./virtuaiTurn";
+import {
+	isVirtuaiAuthError,
+	runVirtuaiTurn,
+	VIRTUAI_AUTH_EXPIRED_MESSAGE,
+	VIRTUAI_AUTH_MISSING_MESSAGE,
+	virtuaiAccount,
+} from "./virtuaiTurn";
 import { TodoStore } from "pi-todos/core";
 
 const env = {
@@ -317,6 +323,12 @@ test("a server error settles the turn instead of asking for a provider key", asy
 	const settled = events.at(-1);
 	expect(settled?.type).toBe("agent_settled");
 	if (settled?.type === "agent_settled") expect(settled.terminal?.errorMessage).toContain("nope");
+});
+
+test("auth error helpers match the settle and 401 copy", () => {
+	expect(isVirtuaiAuthError(VIRTUAI_AUTH_MISSING_MESSAGE)).toBe(true);
+	expect(isVirtuaiAuthError(VIRTUAI_AUTH_EXPIRED_MESSAGE)).toBe(true);
+	expect(isVirtuaiAuthError("No VirtuAI agent is available in this workspace.")).toBe(false);
 });
 
 test("a signed-in workspace with no agent does not ask Pi for a key", async () => {
