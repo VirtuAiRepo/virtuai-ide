@@ -1,20 +1,21 @@
 import { expect, test } from "bun:test";
-import type { PiEvent } from "@thinkrail/contracts";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { PiEvent } from "@thinkrail/contracts";
+import { TodoStore } from "pi-todos/core";
 import { jailPath } from "./hostDisk";
 import { listPlanItemsForTest } from "./hostTodos";
 import { planSessionId, planStoreRel } from "./planSession";
 import { bindVirtuaiConversation } from "./virtuaiHistory";
 import {
+	healCompletionsAgent,
 	isVirtuaiAuthError,
 	runVirtuaiTurn,
 	VIRTUAI_AUTH_EXPIRED_MESSAGE,
 	VIRTUAI_AUTH_MISSING_MESSAGE,
 	virtuaiAccount,
 } from "./virtuaiTurn";
-import { TodoStore } from "pi-todos/core";
 
 const env = {
 	VIRTUAI_SERVER: "https://virtuai.test",
@@ -46,10 +47,7 @@ function completionChunks(text: string, finish = "stop"): string[] {
 }
 
 /** Every turn probes Completions eligibility first; answer with the env agent id. */
-function withModels(
-	inner: typeof fetch,
-	agentId = env.VIRTUAI_AGENT_ID,
-): typeof fetch {
+function withModels(inner: typeof fetch, agentId = env.VIRTUAI_AGENT_ID): typeof fetch {
 	return (async (url: string, init?: RequestInit) => {
 		if (String(url).endsWith("/v1/models")) {
 			return new Response(
@@ -424,4 +422,23 @@ test("todo_write from Completions writes the IDE plan file and keeps user items"
 	expect(items.some((todo) => todo.title === "User seed" && todo.origin === "user")).toBe(true);
 	expect(items.some((todo) => todo.title === "From agent")).toBe(true);
 	expect(events.at(-1)).toEqual({ type: "agent_settled", terminal: null });
+});
+
+test("healCompletionsAgent keeps a Completions-listed sticky agent", async () => {
+	const local = { ...env };
+	const account = virtuaiAccount(local);
+	if (!account) throw new Error("expected account");
+	const healed = await healCompletionsAgent(account, local, withModels(fetch));
+	expect(healed).toBe("agent-1");
+	expect(local.VIRTUAI_AGENT_ID).toBe("agent-1");
+});
+
+test("healCompletionsAgent rewrites a missing sticky to the first Completions id", async () => {
+	const local = { ...env, VIRTUAI_AGENT_ID: "classic-gone" };
+	const account = virtuaiAccount(local);
+	if (!account) throw new Error("expected account");
+	const fetchImpl = withModels(fetch, "boomi-integration-lead-0b7d1a1d");
+	const healed = await healCompletionsAgent(account, local, fetchImpl);
+	expect(healed).toBe("boomi-integration-lead-0b7d1a1d");
+	expect(local.VIRTUAI_AGENT_ID).toBe("boomi-integration-lead-0b7d1a1d");
 });
