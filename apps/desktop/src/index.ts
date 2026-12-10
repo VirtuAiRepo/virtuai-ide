@@ -67,11 +67,13 @@ import {
 	fetchCompletionsAgentIds,
 	fetchCompletionsLlmModels,
 	fetchVirtuaiAgents,
+	fetchVirtuaiWorkspaces,
 	fetchWorkspaceRoleForModelSwitch,
 	isVirtuaiShellMessage,
 	preferCompletionsAgents,
 	readVirtuaiCredentialsFromWebview,
 	readVirtuaiSavedAgentId,
+	readVirtuaiSavedWorkspace,
 	readVirtuaiServer,
 	roleMaySwitchModel,
 	settleVirtuaiSession,
@@ -79,15 +81,18 @@ import {
 	VIRTUAI_SERVER_CHOICES,
 	type VirtuaiAgentChoice,
 	type VirtuaiLlmChoice,
+	type VirtuaiWorkspaceChoice,
 	virtuaiAdminUrl,
 	virtuaiAgentsUrl,
 	virtuaiAuthUrl,
+	virtuaiChatWorkspaceScript,
 	virtuaiDesktopBridgeScript,
 	virtuaiMcpUrl,
 	virtuaiSkillsUrl,
 	waitForVirtuaiLogin,
 	waitForVirtuaiSession,
 	writeVirtuaiSavedAgentId,
+	writeVirtuaiSavedWorkspace,
 	writeVirtuaiServerOverride,
 } from "./virtuaiGate";
 import {
@@ -377,11 +382,16 @@ async function start(): Promise<void> {
 		const savedAgent = readVirtuaiSavedAgentId(virtuaiConfigPath, readUserDataFile);
 		if (savedAgent) process.env.VIRTUAI_AGENT_ID = savedAgent;
 	}
+	const savedWorkspace = readVirtuaiSavedWorkspace(virtuaiConfigPath, readUserDataFile);
+	if (savedWorkspace && !process.env.VIRTUAI_WORKSPACE_ID?.trim()) {
+		process.env.VIRTUAI_WORKSPACE_ID = String(savedWorkspace.workspaceId);
+	}
 	let sessionWindow: BrowserWindow | null = null;
 	let sessionHeld = false;
 	let releaseSession = false;
 	let virtuaiAgents: VirtuaiAgentChoice[] = [];
-	let virtuaiWorkspaceSlug = "";
+	let virtuaiWorkspaceSlug = savedWorkspace?.workspaceSlug ?? "";
+	let workspaceSyncInFlight: Promise<void> | null = null;
 	let reloginInFlight: Promise<{ ok: boolean }> | null = null;
 	let dismissRelogin: (() => void) | null = null;
 	const virtuaiRunner = new VirtuaiRunner({
@@ -503,8 +513,61 @@ async function start(): Promise<void> {
 					if (!raw.startsWith("http")) return;
 					try {
 						const parsed = new URL(raw);
-						if (workspaceSlugFromChatPath(parsed.pathname)) {
-							shell.lastChatUrl = parsed.toString();
+						const slug = workspaceSlugFromChatPath(parsed.pathname);
+						if (!slug) return;
+						shell.lastChatUrl = parsed.toString();
+						// Chat AccountMenu only updates webview localStorage; keep Dev Completions
+						// (VIRTUAI_WORKSPACE_ID + CLI token) on the same SaaS tenant.
+						if (slug !== virtuaiWorkspaceSlug) {
+							const run = async () => {
+								const win = sessionWindow;
+								if (!win || !virtuaiServer) return;
+								const credentials = await readVirtuaiCredentialsFromWebview({
+									webview: win.webview,
+									subscribe: onWebview,
+								});
+								if (!credentials?.workspaceId) return;
+								const nextSlug = credentials.workspaceSlug.trim() || slug;
+								if (
+									credentials.workspaceId === Number(process.env.VIRTUAI_WORKSPACE_ID) &&
+									nextSlug === virtuaiWorkspaceSlug
+								) {
+									return;
+								}
+								const settled = await settleVirtuaiSession({
+									origin: virtuaiServer,
+									credentials: { ...credentials, workspaceSlug: nextSlug },
+									env: process.env,
+								});
+								virtuaiAgents = settled.agents;
+								virtuaiWorkspaceSlug = nextSlug;
+								writeVirtuaiSavedWorkspace(
+									virtuaiConfigPath,
+									{ workspaceId: credentials.workspaceId, workspaceSlug: nextSlug },
+									readUserDataFile,
+									writeUserDataFile,
+								);
+								const settledAgent = process.env.VIRTUAI_AGENT_ID?.trim();
+								if (settledAgent) {
+									writeVirtuaiSavedAgentId(
+										virtuaiConfigPath,
+										settledAgent,
+										readUserDataFile,
+										writeUserDataFile,
+									);
+								}
+								void import("@thinkrail/server/agent").then((agentApi) => {
+									agentApi.clearVirtuaiConversationBindings();
+								});
+								console.error(
+									`[desktop] VirtuAI workspace synced from Chat: ${nextSlug} (#${credentials.workspaceId})`,
+								);
+							};
+							workspaceSyncInFlight = (workspaceSyncInFlight ?? Promise.resolve())
+								.then(run)
+								.catch((error) => {
+									console.error("[desktop] VirtuAI workspace sync failed", error);
+								});
 						}
 					} catch {
 						// Ignore non-chat navigations.
@@ -552,8 +615,17 @@ async function start(): Promise<void> {
 						writeUserDataFile,
 					);
 				}
+				const settledWorkspaceId = Number(process.env.VIRTUAI_WORKSPACE_ID ?? "");
+				if (Number.isFinite(settledWorkspaceId) && settledWorkspaceId > 0 && virtuaiWorkspaceSlug) {
+					writeVirtuaiSavedWorkspace(
+						virtuaiConfigPath,
+						{ workspaceId: settledWorkspaceId, workspaceSlug: virtuaiWorkspaceSlug },
+						readUserDataFile,
+						writeUserDataFile,
+					);
+				}
 				console.error(
-					`[desktop] VirtuAI chat agents: ${virtuaiAgents.length}; CLI token: ${settled.cliToken ? "yes" : "no"}`,
+					`[desktop] VirtuAI chat agents: ${virtuaiAgents.length}; CLI token: ${settled.cliToken ? "yes" : "no"}; workspace: ${virtuaiWorkspaceSlug || "?"}`,
 				);
 			} else {
 				console.error("[desktop] VirtuAI session was not readable");
@@ -751,6 +823,89 @@ async function start(): Promise<void> {
 						});
 					}
 				},
+				listVirtuaiWorkspaces: async () => {
+					const server = process.env.VIRTUAI_SERVER?.trim();
+					const token = process.env.VIRTUAI_TOKEN?.trim();
+					let workspaces: VirtuaiWorkspaceChoice[] = [];
+					if (server && token) {
+						try {
+							workspaces = await fetchVirtuaiWorkspaces(server, token);
+						} catch {
+							workspaces = [];
+						}
+					}
+					return {
+						workspaces,
+						selectedId: Number(process.env.VIRTUAI_WORKSPACE_ID ?? "") || 0,
+					};
+				},
+				selectVirtuaiWorkspace: async ({
+					workspaceId,
+					slug,
+					name,
+					role,
+				}): Promise<{ ok: boolean }> => {
+					const server = process.env.VIRTUAI_SERVER?.trim();
+					const token = process.env.VIRTUAI_TOKEN?.trim();
+					const id = Number(workspaceId);
+					const workspaceSlug = slug.trim();
+					if (!server || !token || !Number.isFinite(id) || id <= 0 || !workspaceSlug) {
+						return { ok: false };
+					}
+					const previousId = Number(process.env.VIRTUAI_WORKSPACE_ID ?? "");
+					const credentials = {
+						token,
+						workspaceId: id,
+						workspaceSlug,
+					};
+					const settled = await settleVirtuaiSession({
+						origin: server,
+						credentials,
+						env: process.env,
+					});
+					if (!settled.ok && settled.agents.length === 0) {
+						return { ok: false };
+					}
+					virtuaiAgents = settled.agents;
+					virtuaiWorkspaceSlug = workspaceSlug;
+					writeVirtuaiSavedWorkspace(
+						virtuaiConfigPath,
+						{ workspaceId: id, workspaceSlug },
+						readUserDataFile,
+						writeUserDataFile,
+					);
+					const settledAgent = process.env.VIRTUAI_AGENT_ID?.trim();
+					if (settledAgent) {
+						writeVirtuaiSavedAgentId(
+							virtuaiConfigPath,
+							settledAgent,
+							readUserDataFile,
+							writeUserDataFile,
+						);
+					}
+					if (previousId && previousId !== id) {
+						void import("@thinkrail/server/agent").then((agentApi) => {
+							agentApi.clearVirtuaiConversationBindings();
+						});
+					}
+					const choice: VirtuaiWorkspaceChoice = {
+						id,
+						name: name.trim() || workspaceSlug,
+						slug: workspaceSlug,
+						...(role?.trim() ? { role: role.trim() } : {}),
+					};
+					if (sessionWindow) {
+						try {
+							sessionWindow.webview.executeJavascript(virtuaiChatWorkspaceScript(choice));
+						} catch (error) {
+							console.error("[desktop] Chat workspace inject failed", error);
+						}
+						const agentId = process.env.VIRTUAI_AGENT_ID?.trim() ?? "";
+						const nextUrl = virtuaiChatUrl(server, workspaceSlug, agentId);
+						shell.lastChatUrl = nextUrl;
+					}
+					return { ok: true };
+				},
 				listVirtuaiLlmModels: async () => {
 					const server = process.env.VIRTUAI_SERVER?.trim();
 					const token = process.env.VIRTUAI_TOKEN?.trim();
@@ -861,8 +1016,21 @@ async function start(): Promise<void> {
 									writeUserDataFile,
 								);
 							}
+							const settledWorkspaceId = Number(process.env.VIRTUAI_WORKSPACE_ID ?? "");
+							if (
+								Number.isFinite(settledWorkspaceId) &&
+								settledWorkspaceId > 0 &&
+								virtuaiWorkspaceSlug
+							) {
+								writeVirtuaiSavedWorkspace(
+									virtuaiConfigPath,
+									{ workspaceId: settledWorkspaceId, workspaceSlug: virtuaiWorkspaceSlug },
+									readUserDataFile,
+									writeUserDataFile,
+								);
+							}
 							console.error(
-								`[desktop] VirtuAI re-login: agents=${virtuaiAgents.length}; CLI token: ${settled.cliToken ? "yes" : "no"}`,
+								`[desktop] VirtuAI re-login: agents=${virtuaiAgents.length}; CLI token: ${settled.cliToken ? "yes" : "no"}; workspace: ${virtuaiWorkspaceSlug || "?"}`,
 							);
 							if (!settled.ok) return false;
 							window.hide();

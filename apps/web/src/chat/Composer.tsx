@@ -51,6 +51,7 @@ import type { ChatAttachment } from "./types";
 import type { ModelPreferences } from "./useModelPreferences";
 import { VirtuaiAgentPicker } from "./VirtuaiAgentPicker";
 import { VirtuaiModelPicker } from "./VirtuaiModelPicker";
+import { VirtuaiWorkspacePicker } from "./VirtuaiWorkspacePicker";
 import { shortSessionId } from "./virtuaiSessionId";
 
 export type SubmitBehavior = "send" | "steer" | "followUp" | "interrupt";
@@ -645,6 +646,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 						>
 							{shortSessionId(sessionId)}
 						</button>
+						<VirtuaiWorkspacePicker />
 						<VirtuaiAgentPicker />
 						<VirtuaiModelPicker />
 					</div>

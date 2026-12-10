@@ -173,7 +173,9 @@ export function WorkspaceSegment({
 					<span data-testid="scope-workspace-folder" className="truncate sm:hidden">
 						{project.name}
 					</span>
-					<span className="hidden sm:inline">{t("shell.location.workspace.caption")}</span>
+					<span className="hidden sm:inline" title={t("shell.location.workspace.captionTitle")}>
+						{t("shell.location.workspace.caption")}
+					</span>
 					{activeSettled ? (
 						<span data-testid="scope-workspace-settled" className="text-feedback-warning">
 							{t("shell.location.workspace.settledSuffix")}

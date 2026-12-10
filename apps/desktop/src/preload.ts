@@ -167,6 +167,13 @@ Object.defineProperty(globals, "__VIRTUAI_DESKTOP__", {
 		},
 		listAgents: () => rpc.request.listVirtuaiAgents(),
 		selectAgent: (agentId: string) => rpc.request.selectVirtuaiAgent({ agentId }),
+		listWorkspaces: () => rpc.request.listVirtuaiWorkspaces(),
+		selectWorkspace: (workspace: {
+			workspaceId: number;
+			slug: string;
+			name: string;
+			role?: string;
+		}) => rpc.request.selectVirtuaiWorkspace(workspace),
 		listLlmModels: () => rpc.request.listVirtuaiLlmModels(),
 		selectLlmModel: (modelId: string) => rpc.request.selectVirtuaiLlmModel({ modelId }),
 		getServer: () => rpc.request.getVirtuaiServer(),
