@@ -129,6 +129,9 @@ export async function listCompletionsAgentIds(
  * If `account.agentId` is missing from Completions `/v1/models`, pick the first
  * listed id and write it to `env.VIRTUAI_AGENT_ID` so later turns and the
  * desktop picker stay aligned (same process.env in Electrobun).
+ *
+ * The Dev agent `<select>` must stay visible so the person can override this
+ * heal; silent first-id fallback alone is what made Boomi look "stuck".
  */
 export async function healCompletionsAgent(
 	account: VirtuaiAccount,
@@ -137,7 +140,7 @@ export async function healCompletionsAgent(
 ): Promise<string | null> {
 	const ids = await listCompletionsAgentIds(account, fetchImpl);
 	if (ids.length === 0) return null;
-	if (ids.includes(account.agentId)) return account.agentId;
+	if (account.agentId && ids.includes(account.agentId)) return account.agentId;
 	const next = ids[0] ?? null;
 	if (!next) return null;
 	env.VIRTUAI_AGENT_ID = next;

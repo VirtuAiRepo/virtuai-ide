@@ -703,16 +703,23 @@ async function start(): Promise<void> {
 							workspaceId,
 							workspaceSlug: "",
 						};
+						// Console list and Completions /v1/models are independent: a console
+						// outage must not blank the picker when Completions still lists agents.
+						let agents: VirtuaiAgentChoice[] = [];
 						try {
-							let agents = await fetchVirtuaiAgents(server, credentials);
-							if (cliToken) {
-								try {
-									const completionsIds = await fetchCompletionsAgentIds(server, cliToken);
-									agents = preferCompletionsAgents(agents, completionsIds);
-								} catch {
-									// Keep the console list when Completions is unreachable.
-								}
+							agents = await fetchVirtuaiAgents(server, credentials);
+						} catch {
+							agents = [];
+						}
+						if (cliToken) {
+							try {
+								const completionsIds = await fetchCompletionsAgentIds(server, cliToken);
+								agents = preferCompletionsAgents(agents, completionsIds);
+							} catch {
+								// Keep the console list when Completions is unreachable.
 							}
+						}
+						if (agents.length > 0) {
 							virtuaiAgents = agents;
 							applyVirtuaiAccount(process.env, credentials, virtuaiAgents, cliToken, server);
 							const settled = process.env.VIRTUAI_AGENT_ID?.trim();
@@ -724,8 +731,6 @@ async function start(): Promise<void> {
 									writeUserDataFile,
 								);
 							}
-						} catch {
-							// Keep the last known list / selection.
 						}
 					}
 					return {
