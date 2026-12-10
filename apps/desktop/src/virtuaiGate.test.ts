@@ -10,22 +10,26 @@ import {
 	mintVirtuaiCliToken,
 	parseVirtuaiCredentials,
 	preferCompletionsAgents,
+	readVirtuaiCredentialsFromWebview,
 	readVirtuaiSavedAgentId,
+	readVirtuaiSavedWorkspace,
 	readVirtuaiServer,
 	roleMaySwitchModel,
+	settleVirtuaiSession,
 	virtuaiAdminUrl,
 	virtuaiAgentsFromPayload,
 	virtuaiAgentsUrl,
 	virtuaiAuthUrl,
+	virtuaiChatWorkspaceScript,
 	virtuaiDesktopBridgeScript,
 	virtuaiMcpUrl,
 	virtuaiOrigin,
 	virtuaiSkillsUrl,
-	readVirtuaiCredentialsFromWebview,
-	settleVirtuaiSession,
+	virtuaiWorkspacesFromMe,
 	waitForVirtuaiLogin,
 	waitForVirtuaiSession,
 	writeVirtuaiSavedAgentId,
+	writeVirtuaiSavedWorkspace,
 	writeVirtuaiServerOverride,
 } from "./virtuaiGate";
 
@@ -111,6 +115,63 @@ test("the last Completions agent is saved and restored without dropping the serv
 	expect(readVirtuaiSavedAgentId("/virtuai.json", read)).toBe("logic-auditor-1");
 	writeVirtuaiServerOverride("/virtuai.json", "https://app.imvirtuai.com", write, read);
 	expect(readVirtuaiSavedAgentId("/virtuai.json", read)).toBe("logic-auditor-1");
+});
+
+test("the last SaaS workspace is saved next to the agent without dropping either", () => {
+	const written = new Map<string, string>();
+	const read = (path: string) => written.get(path) ?? null;
+	const write = (path: string, contents: string) => {
+		written.set(path, contents);
+	};
+	writeVirtuaiServerOverride("/virtuai.json", "https://dev.imvirtuai.com", write, read);
+	writeVirtuaiSavedAgentId("/virtuai.json", "agent-1", read, write);
+	expect(
+		writeVirtuaiSavedWorkspace(
+			"/virtuai.json",
+			{ workspaceId: 19, workspaceSlug: "cris" },
+			read,
+			write,
+		),
+	).toBe(true);
+	expect(JSON.parse(written.get("/virtuai.json") ?? "{}")).toEqual({
+		server: "https://dev.imvirtuai.com",
+		agent_id: "agent-1",
+		workspace_id: "19",
+		workspace_slug: "cris",
+	});
+	expect(readVirtuaiSavedWorkspace("/virtuai.json", read)).toEqual({
+		workspaceId: 19,
+		workspaceSlug: "cris",
+	});
+});
+
+test("virtuaiWorkspacesFromMe reads memberships from /api/auth/me", () => {
+	expect(
+		virtuaiWorkspacesFromMe({
+			user: {
+				workspaces: [
+					{ id: 19, name: "Cris", slug: "cris", role: "admin" },
+					{ id: 1, name: "Default", slug: "default" },
+					{ id: 0, name: "bad", slug: "" },
+				],
+			},
+		}),
+	).toEqual([
+		{ id: 19, name: "Cris", slug: "cris", role: "admin" },
+		{ id: 1, name: "Default", slug: "default" },
+	]);
+});
+
+test("virtuaiChatWorkspaceScript writes current-workspace for the Chat webview", () => {
+	const script = virtuaiChatWorkspaceScript({
+		id: 19,
+		name: "Cris",
+		slug: "cris",
+		role: "admin",
+	});
+	expect(script).toContain("current-workspace");
+	expect(script).toContain("/chat/w/");
+	expect(script).toContain("cris");
 });
 
 test("auth is the server root and settings is the admin page", () => {

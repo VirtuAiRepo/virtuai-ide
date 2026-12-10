@@ -27,6 +27,17 @@ export type DesktopRpc = {
 				response: { agents: { id: string; name: string }[]; selectedId: string };
 			};
 			selectVirtuaiAgent: { params: { agentId: string }; response: undefined };
+			listVirtuaiWorkspaces: {
+				params: undefined;
+				response: {
+					workspaces: { id: number; name: string; slug: string; role?: string }[];
+					selectedId: number;
+				};
+			};
+			selectVirtuaiWorkspace: {
+				params: { workspaceId: number; slug: string; name: string; role?: string };
+				response: { ok: boolean };
+			};
 			listVirtuaiLlmModels: {
 				params: undefined;
 				response: {

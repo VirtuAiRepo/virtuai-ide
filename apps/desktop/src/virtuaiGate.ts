@@ -79,6 +79,9 @@ export function readVirtuaiServer(input: {
 export interface VirtuaiLocalConfig {
 	server?: string;
 	agent_id?: string;
+	/** VirtuAI SaaS tenant id (numeric), last settled in the IDE. */
+	workspace_id?: string;
+	workspace_slug?: string;
 }
 
 function readVirtuaiLocalConfig(
@@ -97,9 +100,19 @@ function readVirtuaiLocalConfig(
 					? data.server_url
 					: undefined;
 		const agent_id = typeof data.agent_id === "string" ? data.agent_id.trim() : undefined;
+		const workspace_id =
+			typeof data.workspace_id === "string"
+				? data.workspace_id.trim()
+				: typeof data.workspace_id === "number" && Number.isFinite(data.workspace_id)
+					? String(data.workspace_id)
+					: undefined;
+		const workspace_slug =
+			typeof data.workspace_slug === "string" ? data.workspace_slug.trim() : undefined;
 		const out: VirtuaiLocalConfig = {};
 		if (server) out.server = server;
 		if (agent_id) out.agent_id = agent_id;
+		if (workspace_id) out.workspace_id = workspace_id;
+		if (workspace_slug) out.workspace_slug = workspace_slug;
 		return out;
 	} catch {
 		return {};
@@ -116,9 +129,17 @@ function writeVirtuaiLocalConfig(
 	const next: VirtuaiLocalConfig = { ...current, ...patch };
 	if (patch.server === undefined && current.server) next.server = current.server;
 	if (patch.agent_id === undefined && current.agent_id) next.agent_id = current.agent_id;
+	if (patch.workspace_id === undefined && current.workspace_id) {
+		next.workspace_id = current.workspace_id;
+	}
+	if (patch.workspace_slug === undefined && current.workspace_slug) {
+		next.workspace_slug = current.workspace_slug;
+	}
 	const body: Record<string, string> = {};
 	if (next.server) body.server = next.server;
 	if (next.agent_id) body.agent_id = next.agent_id;
+	if (next.workspace_id) body.workspace_id = next.workspace_id;
+	if (next.workspace_slug) body.workspace_slug = next.workspace_slug;
 	writeFile(path, `${JSON.stringify(body, null, 2)}\n`);
 	return next;
 }
@@ -154,6 +175,104 @@ export function writeVirtuaiSavedAgentId(
 	if (!id || id.length > 200) return null;
 	writeVirtuaiLocalConfig(path, { agent_id: id }, readFile, writeFile);
 	return id;
+}
+
+export function readVirtuaiSavedWorkspace(
+	path: string,
+	readFile: (path: string) => string | null,
+): { workspaceId: number; workspaceSlug: string } | null {
+	const cfg = readVirtuaiLocalConfig(path, readFile);
+	const workspaceId = Number(cfg.workspace_id ?? "");
+	const workspaceSlug = cfg.workspace_slug?.trim() ?? "";
+	if (!Number.isFinite(workspaceId) || workspaceId <= 0 || !workspaceSlug) return null;
+	return { workspaceId, workspaceSlug };
+}
+
+export function writeVirtuaiSavedWorkspace(
+	path: string,
+	workspace: { workspaceId: number; workspaceSlug: string },
+	readFile: (path: string) => string | null,
+	writeFile: (path: string, contents: string) => void,
+): boolean {
+	const workspaceId = Number(workspace.workspaceId);
+	const workspaceSlug = workspace.workspaceSlug.trim();
+	if (!Number.isFinite(workspaceId) || workspaceId <= 0 || !workspaceSlug) return false;
+	if (workspaceSlug.length > 200) return false;
+	writeVirtuaiLocalConfig(
+		path,
+		{ workspace_id: String(workspaceId), workspace_slug: workspaceSlug },
+		readFile,
+		writeFile,
+	);
+	return true;
+}
+
+export interface VirtuaiWorkspaceChoice {
+	id: number;
+	name: string;
+	slug: string;
+	role?: string;
+}
+
+/** Memberships from `GET /api/auth/me` — client-chosen SaaS tenant list. */
+export async function fetchVirtuaiWorkspaces(
+	origin: string,
+	token: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<VirtuaiWorkspaceChoice[]> {
+	const response = await fetchImpl(`${origin.replace(/\/$/, "")}/api/auth/me`, {
+		headers: {
+			Authorization: `Bearer ${token}`,
+			Accept: "application/json",
+		},
+	});
+	if (!response.ok) return [];
+	let body: unknown;
+	try {
+		body = await response.json();
+	} catch {
+		return [];
+	}
+	return virtuaiWorkspacesFromMe(body);
+}
+
+export function virtuaiWorkspacesFromMe(body: unknown): VirtuaiWorkspaceChoice[] {
+	if (typeof body !== "object" || body === null) return [];
+	const user =
+		"user" in body && typeof body.user === "object" && body.user !== null ? body.user : body;
+	if (typeof user !== "object" || user === null) return [];
+	const list = "workspaces" in user && Array.isArray(user.workspaces) ? user.workspaces : [];
+	const out: VirtuaiWorkspaceChoice[] = [];
+	for (const row of list) {
+		if (typeof row !== "object" || row === null) continue;
+		const id = "id" in row && typeof row.id === "number" ? row.id : NaN;
+		const name = "name" in row && typeof row.name === "string" ? row.name.trim() : "";
+		const slug = "slug" in row && typeof row.slug === "string" ? row.slug.trim() : "";
+		const role = "role" in row && typeof row.role === "string" ? row.role : undefined;
+		if (!Number.isFinite(id) || id <= 0 || !slug) continue;
+		out.push({ id, name: name || slug, slug, ...(role ? { role } : {}) });
+	}
+	return out;
+}
+
+/**
+ * Keep the Chat webview's `current-workspace` aligned with the host SaaS binding.
+ * External browsers are a separate localStorage — they need a server preference to sync.
+ */
+export function virtuaiChatWorkspaceScript(workspace: VirtuaiWorkspaceChoice): string {
+	return `(() => {
+	try {
+		const ws = ${JSON.stringify({
+			id: workspace.id,
+			name: workspace.name,
+			slug: workspace.slug,
+			...(workspace.role ? { role: workspace.role } : {}),
+		})};
+		localStorage.setItem("current-workspace", JSON.stringify(ws));
+		const path = "/chat/w/" + encodeURIComponent(ws.slug);
+		if (!location.pathname.startsWith(path)) location.assign(path);
+	} catch {}
+})();`;
 }
 
 export function clearVirtuaiAccount(env: Record<string, string | undefined>): void {
