@@ -290,6 +290,13 @@ test("preferCompletionsAgents keeps console names when Completions lists the sam
 	).toEqual([{ id: "alive", name: "Alive" }]);
 });
 
+test("preferCompletionsAgents falls back to Completions ids when the console list is empty", () => {
+	expect(preferCompletionsAgents([], ["boomi-companion-e7ebeff3", "other"])).toEqual([
+		{ id: "boomi-companion-e7ebeff3", name: "boomi-companion-e7ebeff3" },
+		{ id: "other", name: "other" },
+	]);
+});
+
 test("roleMaySwitchModel matches VirtuAI admin/superuser gate", () => {
 	expect(roleMaySwitchModel("admin")).toBe(true);
 	expect(roleMaySwitchModel("superuser")).toBe(true);
