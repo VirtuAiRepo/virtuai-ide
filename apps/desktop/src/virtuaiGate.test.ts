@@ -445,9 +445,17 @@ test("shell host messages and the chat bridge script", () => {
 	expect(isVirtuaiShellMessage({ type: "virtuai-shell", mode: "chat" })).toEqual({
 		mode: "chat",
 	});
+	expect(
+		isVirtuaiShellMessage({
+			type: "virtuai-shell",
+			mode: "dev",
+			completionsSession: " 01abc ",
+		}),
+	).toEqual({ mode: "dev", completionsSession: "01abc" });
 	expect(isVirtuaiShellMessage({ type: "other" })).toBeNull();
 	const script = virtuaiDesktopBridgeScript({ version: "0.1.2", platform: "macos" });
 	expect(script).toContain("__VIRTUAI_DESKTOP__");
 	expect(script).toContain("switchToDev");
+	expect(script).toContain("resumeCompletionsConversation");
 	expect(script).toContain("0.1.2");
 });

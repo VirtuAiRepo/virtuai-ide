@@ -719,6 +719,19 @@ export default function ChatView({
 		}
 	};
 
+	// Chat sidebar (console) can ask Dev to open an OpenCode Completions thread.
+	useEffect(() => {
+		const onResume = (event: Event) => {
+			const detail = (event as CustomEvent<{ sessionId?: string }>).detail;
+			const raw = detail?.sessionId?.trim() ?? "";
+			if (!raw) return;
+			const sessionKey = raw.startsWith("opencode:") ? raw : `opencode:${raw}`;
+			void openVirtuaiHistory(sessionKey);
+		};
+		window.addEventListener("virtuai-resume-history", onResume);
+		return () => window.removeEventListener("virtuai-resume-history", onResume);
+	}, [sessionId, workspaceId]);
+
 	const onInsertHit = (hit: PromptHit) => {
 		if (hit.cwd === "virtuai") {
 			void openVirtuaiHistory(hit.sessionId);

@@ -81,6 +81,8 @@ export type DesktopRpc = {
 			windowFocusChanged: { focused: boolean };
 			quitHintChanged: { hint: NativeQuitHint };
 			nativeCommand: { command: NativeCommand };
+			/** Chat sidebar picked an OpenCode thread — Dev should open/bind it. */
+			resumeVirtuaiHistory: { sessionId: string };
 		};
 	};
 };

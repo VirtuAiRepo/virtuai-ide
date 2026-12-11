@@ -456,6 +456,8 @@ async function start(): Promise<void> {
 	const injectChatBridge = () => {
 		sessionWindow?.webview.executeJavascript(desktopBridgeScript);
 	};
+	/** Filled after Desktop RPC is ready — Chat sidebar OpenCode → Dev history. */
+	let resumeVirtuaiHistory = (_sessionId: string) => {};
 	const openVirtuaiPage = (url: string) => {
 		if (!sessionWindow) return;
 		sessionWindow.webview.loadURL(url);
@@ -490,8 +492,11 @@ async function start(): Promise<void> {
 				window.webview.on("dom-ready", () => injectChatBridge());
 				onWebview(window.webview.id, (detail) => {
 					const shellMsg = isVirtuaiShellMessage(detail);
-					if (shellMsg?.mode === "dev") shell.showDev();
-					else if (shellMsg?.mode === "chat") shell.showChat();
+					if (shellMsg?.mode === "dev") {
+						shell.showDev();
+						const sessionId = shellMsg.completionsSession?.trim() ?? "";
+						if (sessionId) queueMicrotask(() => resumeVirtuaiHistory(sessionId));
+					} else if (shellMsg?.mode === "chat") shell.showChat();
 				});
 				window.on("will-close", (event) => {
 					if (!sessionHeld || releaseSession) return;
@@ -1337,6 +1342,15 @@ async function start(): Promise<void> {
 	mainWindow.on("focus", () => rpc.send.windowFocusChanged({ focused: true }));
 	mainWindow.on("blur", () => rpc.send.windowFocusChanged({ focused: false }));
 	updateController.subscribe((state) => rpc.send.updateStateChanged(state));
+	resumeVirtuaiHistory = (sessionId: string) => {
+		const id = sessionId.trim();
+		if (!id) return;
+		try {
+			rpc.send.resumeVirtuaiHistory({ sessionId: id });
+		} catch (error) {
+			console.error("[desktop] resumeVirtuaiHistory failed", error);
+		}
+	};
 	menuTarget = {
 		hintVisible: () => !mainWindow.isMinimized(),
 		showHint: (hint) => rpc.send.quitHintChanged({ hint }),
