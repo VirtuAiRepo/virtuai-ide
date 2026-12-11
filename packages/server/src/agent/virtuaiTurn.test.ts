@@ -9,6 +9,7 @@ import { listPlanItemsForTest } from "./hostTodos";
 import { planSessionId, planStoreRel } from "./planSession";
 import { bindVirtuaiConversation } from "./virtuaiHistory";
 import {
+	abortVirtuaiTurn,
 	healCompletionsAgent,
 	isVirtuaiAuthError,
 	runVirtuaiTurn,
@@ -226,6 +227,63 @@ test("tool calls apply under the workdir and continue the Completions loop", asy
 	});
 	expect(events.at(-1)).toEqual({ type: "agent_settled", terminal: null });
 	expect(round).toBe(2);
+});
+
+test("abort after host tool_calls posts cancel results so Completions can clear", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-abort-"));
+	writeFileSync(join(workdir, "note.txt"), "x");
+	const bodies: Array<{ messages: Array<{ role: string; content?: string | null; tool_call_id?: string }> }> =
+		[];
+	let round = 0;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		round += 1;
+		const body = JSON.parse(String(init?.body ?? "{}")) as (typeof bodies)[number];
+		bodies.push(body);
+		if (round === 1) {
+			return stream([
+				`data: ${JSON.stringify({
+					choices: [
+						{
+							delta: {
+								tool_calls: [
+									{
+										index: 0,
+										id: "call-abort",
+										function: {
+											name: "read",
+											arguments: JSON.stringify({ path: "note.txt" }),
+										},
+									},
+								],
+							},
+							finish_reason: "tool_calls",
+						},
+					],
+				})}\n`,
+				"data: [DONE]\n",
+			]);
+		}
+		return stream(completionChunks("cancelled-ok"));
+	});
+	await runVirtuaiTurn("local-abort", "read it", () => {}, {
+		env,
+		fetchImpl,
+		workdir,
+		apply: async () => {
+			abortVirtuaiTurn("local-abort");
+			return "Host tool cancelled: the IDE stopped this turn before the tool finished.";
+		},
+	});
+	expect(round).toBeGreaterThanOrEqual(2);
+	const cancelBody = bodies.find((body) =>
+		body.messages.some(
+			(message) =>
+				message.role === "tool" &&
+				message.tool_call_id === "call-abort" &&
+				String(message.content || "").toLowerCase().includes("cancelled"),
+		),
+	);
+	expect(cancelBody).toBeDefined();
 });
 
 test("path jail refuses paths outside the workdir", () => {
