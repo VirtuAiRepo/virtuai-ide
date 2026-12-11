@@ -322,6 +322,12 @@ export function virtuaiDesktopBridgeScript(input: { version: string; platform: s
 		switchToChat: () => {
 			if (typeof send === "function") send({ type: ${JSON.stringify(VIRTUAI_SHELL_TYPE)}, mode: "chat" });
 		},
+		/** OpenCode / Completions history from the Chat sidebar → Dev bind. */
+		resumeCompletionsConversation: (sessionId) => {
+			const id = typeof sessionId === "string" ? sessionId.trim() : "";
+			if (!id || typeof send !== "function") return;
+			send({ type: ${JSON.stringify(VIRTUAI_SHELL_TYPE)}, mode: "dev", completionsSession: id });
+		},
 	};
 	try {
 		Object.defineProperty(window, "__VIRTUAI_DESKTOP__", {
@@ -336,12 +342,18 @@ export function virtuaiDesktopBridgeScript(input: { version: string; platform: s
 })();`;
 }
 
-export function isVirtuaiShellMessage(detail: unknown): { mode: "chat" | "dev" } | null {
+export function isVirtuaiShellMessage(
+	detail: unknown,
+): { mode: "chat" | "dev"; completionsSession?: string } | null {
 	if (typeof detail !== "object" || detail === null) return null;
 	if (!("type" in detail) || detail.type !== VIRTUAI_SHELL_TYPE) return null;
 	const mode = "mode" in detail && typeof detail.mode === "string" ? detail.mode : "";
-	if (mode === "chat" || mode === "dev") return { mode };
-	return null;
+	if (mode !== "chat" && mode !== "dev") return null;
+	const raw =
+		"completionsSession" in detail && typeof detail.completionsSession === "string"
+			? detail.completionsSession.trim()
+			: "";
+	return raw ? { mode, completionsSession: raw } : { mode };
 }
 
 export const VIRTUAI_CREDENTIALS_TYPE = "virtuai-credentials";

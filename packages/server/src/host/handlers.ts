@@ -1434,10 +1434,15 @@ const handlers: WsHandlers = {
 		});
 	},
 	"virtuai.conversation.get": async (p) => {
-		const { bindVirtuaiConversation, fetchVirtuaiConversationMessages, messagesToTranscript } =
-			await import("../agent/virtuaiHistory");
+		const {
+			bindFromHistorySession,
+			fetchVirtuaiConversationMessages,
+			messagesToTranscript,
+			virtuaiHistoryAccount,
+		} = await import("../agent/virtuaiHistory");
 		const rows = await fetchVirtuaiConversationMessages(p.sessionId);
-		bindVirtuaiConversation(p.ideSessionId, p.sessionId);
+		const agentId = virtuaiHistoryAccount()?.agentId ?? "";
+		bindFromHistorySession(p.ideSessionId, p.sessionId, agentId);
 		return { messages: messagesToTranscript(rows) };
 	},
 	"virtuai.conversation.delete": async (p) => {

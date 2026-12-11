@@ -73,6 +73,13 @@ const rpc = Electroview.defineRPC<DesktopRpc>({
 			},
 			quitHintChanged: ({ hint }) => shortcuts.emitQuitHint(hint),
 			nativeCommand: ({ command }) => shortcuts.emitCommand(command),
+			resumeVirtuaiHistory: ({ sessionId }) => {
+				const id = typeof sessionId === "string" ? sessionId.trim() : "";
+				if (!id) return;
+				window.dispatchEvent(
+					new CustomEvent("virtuai-resume-history", { detail: { sessionId: id } }),
+				);
+			},
 		},
 	},
 });
@@ -189,6 +196,14 @@ Object.defineProperty(globals, "__VIRTUAI_DESKTOP__", {
 		/** Already on Dev; no-op so the page never reopens via virtuai://. */
 		switchToDev: () => {
 			electroview.rpc?.send.switchVirtuaiShell({ mode: "dev" });
+		},
+		/** Already on Dev — open Completions history for this OpenCode session. */
+		resumeCompletionsConversation: (sessionId: string) => {
+			const id = typeof sessionId === "string" ? sessionId.trim() : "";
+			if (!id) return;
+			window.dispatchEvent(
+				new CustomEvent("virtuai-resume-history", { detail: { sessionId: id } }),
+			);
 		},
 	}),
 	writable: false,
