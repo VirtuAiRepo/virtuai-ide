@@ -200,7 +200,7 @@ export async function enterDefaultWorkspace(page: Page): Promise<void> {
 // Use this helper when a pane must be visible; rail controls toggle on each click. "files" means Files in All mode, "changes" Files in Changed mode.
 export async function revealWorkbenchTool(
 	page: Page,
-	tool: "projects" | "specs" | "files" | "changes" | "review" | "plan",
+	tool: "projects" | "specs" | "files" | "changes" | "review" | "plan" | "chat",
 ): Promise<void> {
 	const railTool = tool === "changes" ? "files" : tool;
 	const control = page.getByTestId(`tool-rail-${railTool}`);
@@ -213,12 +213,24 @@ export async function revealWorkbenchTool(
 	await expect(mode).toHaveAttribute("aria-pressed", "true");
 }
 
+/** Docked VirtuAI Chat lives on the right rail (`tool-rail-chat`), not as a center tab. */
+export async function revealDockedChat(page: Page): Promise<void> {
+	await revealWorkbenchTool(page, "chat");
+	await expect(
+		page
+			.getByTestId("chat-input")
+			.or(page.getByTestId("composer-input"))
+			.or(page.getByTestId("chat-rail-empty")),
+	).toBeVisible({ timeout: 30_000 });
+}
+
 export async function openPersistedChat(page: Page, title: string): Promise<void> {
 	const chatTab = page
 		.locator('[data-testid="editor-tab"][data-kind="chat"]')
 		.filter({ hasText: title });
 	const historyButton = page.getByTestId("chat-history").first();
 	const historyItem = page.getByTestId("closed-chat-item").filter({ hasText: title });
+	const chatRail = page.getByTestId("tool-rail-chat");
 	const clickUnlessOpened = async (target: Locator) => {
 		try {
 			await target.click({ timeout: 5_000 });
@@ -227,12 +239,29 @@ export async function openPersistedChat(page: Page, title: string): Promise<void
 		}
 	};
 
+	// Prefer the docked rail when center chat chrome is gone (balanced layout).
+	const chatInput = () => page.getByTestId("chat-input").or(page.getByTestId("composer-input"));
+
+	if (await chatRail.isVisible()) {
+		await revealDockedChat(page);
+		if (await chatInput().isVisible()) return;
+	}
+
 	await expect
-		.poll(async () => (await chatTab.isVisible()) || (await historyButton.isVisible()), {
-			timeout: 30_000,
-		})
+		.poll(
+			async () =>
+				(await chatTab.isVisible()) ||
+				(await historyButton.isVisible()) ||
+				(await chatRail.isVisible()),
+			{ timeout: 30_000 },
+		)
 		.toBe(true);
 	if (await chatTab.isVisible()) return;
+	if (await chatRail.isVisible()) {
+		await revealDockedChat(page);
+		await expect(chatInput()).toBeVisible({ timeout: 30_000 });
+		return;
+	}
 
 	await clickUnlessOpened(historyButton);
 	if (await chatTab.isVisible()) return;

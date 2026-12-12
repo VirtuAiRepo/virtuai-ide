@@ -77,10 +77,15 @@ describe("activity disclosure summaries", () => {
 		const liveMarkup = renderToStaticMarkup(
 			<ChatTurnView row={{ ...row, live: true }} agentResponded={false} isFinalAnswer={false} />,
 		);
-		expect(liveMarkup).toContain('data-activity-node-label="4 steps"');
+		expect(liveMarkup).toContain('data-testid="working-badge"');
+		expect(liveMarkup).toContain("Working…");
+		expect(liveMarkup).toContain("data-working-badge");
+		// Live detail stays out of the thread until the badge is opened.
+		expect(liveMarkup).not.toContain("inspect first");
+		expect(liveMarkup).not.toContain('data-testid="thinking-group-text"');
 	});
 
-	it("shows live thinking text expanded instead of a Thought→tool ticker", () => {
+	it("collapses live reasoning under Working… instead of expanding Thinking in the thread", () => {
 		const row: ChatRow = {
 			kind: "activity",
 			id: "activity:think",
@@ -98,11 +103,9 @@ describe("activity disclosure summaries", () => {
 		const markup = renderToStaticMarkup(
 			<ChatTurnView row={row} agentResponded={false} isFinalAnswer={false} />,
 		);
-		expect(markup).toContain('data-testid="thinking-group"');
-		expect(markup).toContain('data-testid="thinking-group-text"');
-		expect(markup).toContain("I should search the helper next.");
-		expect(markup).toContain('data-expanded="true"');
-		// Live summary prefers the thought preview over Grep…
-		expect(markup).not.toMatch(/title="Grep/);
+		expect(markup).toContain('data-testid="working-badge"');
+		expect(markup).toContain("Working…");
+		expect(markup).not.toContain('data-testid="thinking-group-text"');
+		expect(markup).not.toContain("I should search the helper next.");
 	});
 });
