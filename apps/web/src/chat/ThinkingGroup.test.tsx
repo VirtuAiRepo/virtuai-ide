@@ -100,15 +100,15 @@ describe("ThinkingGroup", () => {
 					kind: "thinking",
 					id: "a1:thinking:3",
 					text: "**Planning** then reconsidering **\n\nThe plan is still changing.",
-					streaming: true,
+					streaming: false,
 					tools: [],
 				}}
 				tools={[]}
-				live={true}
+				live={false}
 			/>,
 		);
 
-		expect(markup).not.toContain("Planning** then reconsidering");
+		expect(markup).not.toContain('data-testid="thinking-group-headline"');
 		expect(markup).not.toContain("The plan is still changing.");
 	});
 
