@@ -131,12 +131,19 @@ export function denyShellCommand(
 	) {
 		return SENSITIVE_DENIED;
 	}
+	// ``cd ..`` has no slash, so pathTokens used to miss it — that let a Build
+	// clone land in the parent of the IDE workdir (virtuai-guardian incident).
+	if (/(?:^|[\s;|&])cd\s+\.\.(?:\s|$|[\/;|&])/.test(expanded)) {
+		return `${OUTSIDE_WORKDIR}: ..`;
+	}
 	for (const token of pathTokens(expanded)) {
 		const absolute = token.startsWith("/")
 			? resolve(token)
 			: resolve(roots[0], token);
 		if (isSensitivePath(absolute, roots[0])) return SENSITIVE_DENIED;
-		if (token.startsWith("/") && !rootContaining(absolute, roots)) {
+		// Relative escapes (``../repo``, ``..``) must be refused the same as
+		// absolute ones — otherwise ``git clone url ../name`` bypasses the jail.
+		if (!rootContaining(absolute, roots)) {
 			return `${OUTSIDE_WORKDIR}: ${token}`;
 		}
 	}
@@ -339,11 +346,11 @@ function rootContaining(absolute: string, roots: string[]): string | null {
 	return null;
 }
 
-/** Path-like tokens in a shell command (absolute, or relative with separators). */
+/** Path-like tokens in a shell command (absolute, ``..``, or relative with separators). */
 function pathTokens(command: string): string[] {
 	const tokens: string[] = [];
 	const re =
-		/(?:^|[\s="'`;|&()])((?:\/(?:Users|home|private|Volumes|tmp|var|etc|opt)(?:\/[^\s"'`;|&()]*)?)|(?:\.?\.?\/[^\s"'`;|&()]+))/g;
+		/(?:^|[\s="'`;|&()])((?:\/(?:Users|home|private|Volumes|tmp|var|etc|opt)(?:\/[^\s"'`;|&()]*)?)|(?:\.\.(?:\/[^\s"'`;|&()]*)?)|(?:\.[\/][^\s"'`;|&()]+))/g;
 	let match: RegExpExecArray | null;
 	while ((match = re.exec(command))) {
 		const token = match[1];

@@ -9,6 +9,7 @@ import {
 	FIRST_PROMPT_MAX_LENGTH,
 	firstPromptHead,
 	firstPromptOfTexts,
+	historyPromptText,
 	hasControlCharacter,
 	IMAGE_MAX_BASE64_BYTES,
 	interruptedResource,
@@ -305,6 +306,25 @@ describe("firstPromptHead", () => {
 			"<Button> loses focus after submit",
 		);
 		expect(firstPromptHead(`${"word ".repeat(2_000)}`)?.length).toBe(FIRST_PROMPT_MAX_LENGTH);
+	});
+
+	test("historyPromptText drops Superpowers harness and skill-only dumps", () => {
+		expect(
+			historyPromptText(
+				"<EXTREMELY_IMPORTANT>\nYou have superpowers.\n</EXTREMELY_IMPORTANT>",
+			),
+		).toBeNull();
+		expect(
+			historyPromptText(
+				"<EXTREMELY-IMPORTANT>\nYou have superpowers.\n</EXTREMELY-IMPORTANT>",
+			),
+		).toBeNull();
+		const skillOnly =
+			'<skill name="using-superpowers" location="/s/SKILL.md">\n<EXTREMELY-IMPORTANT>\nbody\n</EXTREMELY-IMPORTANT>\n</skill>';
+		expect(historyPromptText(skillOnly)).toBeNull();
+		expect(historyPromptText(`${skillOnly}\n\nFix the flaky test`)).toBe("Fix the flaky test");
+		expect(historyPromptText(`${TODO_NUDGE_PREFIX}A TODO was added`)).toBeNull();
+		expect(historyPromptText("Please refactor auth")).toBe("Please refactor auth");
 	});
 
 	test("firstPromptOfTexts skips control messages and texts without a head", () => {
