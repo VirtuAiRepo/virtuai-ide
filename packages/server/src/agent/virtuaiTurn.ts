@@ -37,6 +37,12 @@ const HOST_TOOLS = [
 
 const inflight = new Map<string, AbortController>();
 
+/** Cap tool↔Completions hops so a stuck host loop cannot burn forever. */
+export const MAX_VIRTUAI_TOOL_ROUNDS = 48;
+
+const HOST_TOOL_ABORTED =
+	"Host tool cancelled: the IDE stopped this turn before the tool finished.";
+
 function liveEnv(): Record<string, string | undefined> {
 	const proc = Reflect.get(globalThis, "process") as
 		| { env?: Record<string, string | undefined> }
@@ -253,8 +259,18 @@ export async function runVirtuaiTurn(
 	];
 
 	let healedUnknownAgent = false;
+	/** Host tool_calls last received from Completions and not yet resumed. */
+	let pendingServerTools: ToolCallSlot[] = [];
+	let pendingRoundText = "";
+	let toolRounds = 0;
 	try {
 		while (!controller.signal.aborted) {
+			if (toolRounds >= MAX_VIRTUAI_TOOL_ROUNDS) {
+				throw new Error(
+					`VirtuAI host tool loop exceeded ${MAX_VIRTUAI_TOOL_ROUNDS} rounds`,
+				);
+			}
+			toolRounds += 1;
 			// `sessionId` here is the IDE chat id (Plan / TodoStore key). Completions
 			// may remap via bindVirtuaiConversation — see planSession.ts.
 			let roundText = "";
@@ -306,10 +322,16 @@ export async function runVirtuaiTurn(
 					throw error;
 				}
 			}
-			if (finish !== "tool_calls" || calls.length === 0) break;
+			if (finish !== "tool_calls" || calls.length === 0) {
+				pendingServerTools = [];
+				break;
+			}
 
+			pendingServerTools = calls;
+			pendingRoundText = roundText;
 			const toolResults: Array<Record<string, unknown>> = [];
 			for (const call of calls) {
+				if (controller.signal.aborted) break;
 				const name = call.function.name || "tool";
 				const id = call.id || name;
 				openTools.push({ id, name });
@@ -352,12 +374,41 @@ export async function runVirtuaiTurn(
 					content: output,
 				});
 			}
+			if (controller.signal.aborted) {
+				// Fill any tools we did not finish so Completions can clear.
+				const done = new Set(toolResults.map((row) => String(row.tool_call_id)));
+				for (const call of calls) {
+					const id = call.id || call.function.name || "tool";
+					if (done.has(id)) continue;
+					toolResults.push({
+						role: "tool",
+						tool_call_id: id,
+						content: HOST_TOOL_ABORTED,
+					});
+				}
+				messages.push({
+					role: "assistant",
+					content: roundText || null,
+					tool_calls: calls,
+				});
+				messages.push(...toolResults);
+				await postToolCancel(
+					account,
+					messages,
+					completionsSessionId(sessionId),
+					fetchImpl,
+					env.VIRTUAI_LLM_MODEL?.trim() ?? "",
+				);
+				pendingServerTools = [];
+				break;
+			}
 			messages.push({
 				role: "assistant",
 				content: roundText || null,
 				tool_calls: calls,
 			});
 			messages.push(...toolResults);
+			pendingServerTools = [];
 		}
 
 		const finalContent = [
@@ -376,6 +427,34 @@ export async function runVirtuaiTurn(
 		emit({ type: "agent_settled", terminal: null });
 	} catch (error) {
 		const aborted = controller.signal.aborted;
+		if (aborted && pendingServerTools.length > 0) {
+			try {
+				const toolResults = pendingServerTools.map((call) => ({
+					role: "tool",
+					tool_call_id: call.id || call.function.name || "tool",
+					content: HOST_TOOL_ABORTED,
+				}));
+				const cancelMessages = [
+					...messages,
+					{
+						role: "assistant",
+						content: pendingRoundText || null,
+						tool_calls: pendingServerTools,
+					},
+					...toolResults,
+				];
+				await postToolCancel(
+					account,
+					cancelMessages,
+					completionsSessionId(sessionId),
+					fetchImpl,
+					env.VIRTUAI_LLM_MODEL?.trim() ?? "",
+				);
+			} catch {
+				// Best-effort: server self-heal still clears on the next message.
+			}
+			pendingServerTools = [];
+		}
 		const message = aborted
 			? "Stopped"
 			: error instanceof Error
@@ -441,6 +520,40 @@ async function postCompletions(
 		throw new Error(await failureText(response));
 	}
 	return readCompletionStream(response.body, signal, live);
+}
+
+/** Resume pending host tools as cancelled after abort — must not use the aborted signal. */
+async function postToolCancel(
+	account: VirtuaiAccount,
+	messages: Array<Record<string, unknown>>,
+	sessionId: string,
+	fetchImpl: typeof fetch,
+	llmModel?: string | null,
+): Promise<void> {
+	const body: Record<string, unknown> = {
+		model: account.agentId,
+		messages,
+		tools: HOST_TOOLS,
+		stream: true,
+	};
+	const override = llmModel?.trim() ?? "";
+	if (override) body.llm_model = override;
+	const response = await fetchImpl(`${account.server}/v1/chat/completions`, {
+		method: "POST",
+		headers: {
+			Authorization: `Bearer ${account.cliToken}`,
+			"X-Session-Id": sessionId,
+			"X-VirtuAI-Surface": "ide",
+			"Content-Type": "application/json",
+			Accept: "text/event-stream",
+		},
+		body: JSON.stringify(body),
+	});
+	if (!response.ok || !response.body) {
+		throw new Error(await failureText(response));
+	}
+	const noop = { onText: () => {}, onReasoning: () => {} };
+	await readCompletionStream(response.body, new AbortController().signal, noop);
 }
 
 async function readCompletionStream(
