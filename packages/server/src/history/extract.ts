@@ -4,7 +4,11 @@ import {
 	parseSessionEntries,
 	type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import { isControlMessage, isRetriedAttempt, isTranscriptMessageRole } from "@thinkrail/contracts";
+import {
+	historyPromptText,
+	isRetriedAttempt,
+	isTranscriptMessageRole,
+} from "@thinkrail/contracts";
 
 export interface HistoryEntry {
 	text: string;
@@ -51,8 +55,18 @@ export function extractSession(jsonl: string): ExtractedSession | null {
 		if (message.role !== "user" && message.role !== "assistant") continue;
 		const text = textOf(message.content);
 		if (!text.trim()) continue;
-		if (message.role === "user" && isControlMessage(text)) continue;
 		if (isRetriedAttempt(renderable, index)) continue;
+		if (message.role === "user") {
+			const recall = historyPromptText(text);
+			if (!recall) continue;
+			out.push({
+				text: recall,
+				role: "user",
+				timestamp: message.timestamp,
+				messageIndex: index,
+			});
+			continue;
+		}
 		out.push({
 			text,
 			role: message.role,

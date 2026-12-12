@@ -15,6 +15,7 @@ export {
 	FONT_WEIGHT_OFFSET,
 	firstPromptHead,
 	firstPromptOfTexts,
+	historyPromptText,
 	fontFamilyRefKey,
 	hasControlCharacter,
 	IMAGE_MAX_BASE64_BYTES,

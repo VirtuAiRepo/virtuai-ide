@@ -342,6 +342,43 @@ describe("extractSession", () => {
 		]);
 	});
 
+	test("drops EXTREMELY_IMPORTANT harness and skill-only turns; strips skill wrappers", () => {
+		const skill =
+			'<skill name="using-superpowers" location="/s/SKILL.md">\n<EXTREMELY-IMPORTANT>\nYou have superpowers.\n</EXTREMELY-IMPORTANT>\n</skill>';
+		const jsonl = [
+			header(),
+			line({
+				type: "message",
+				id: "h0",
+				parentId: null,
+				message: {
+					role: "user",
+					content: "<EXTREMELY_IMPORTANT>\nYou have superpowers.\n</EXTREMELY_IMPORTANT>",
+					timestamp: 50,
+				},
+			}),
+			line({
+				type: "message",
+				id: "s0",
+				parentId: "h0",
+				message: { role: "user", content: skill, timestamp: 100 },
+			}),
+			line({
+				type: "message",
+				id: "s1",
+				parentId: "s0",
+				message: {
+					role: "user",
+					content: `${skill}\n\nFix the flaky test`,
+					timestamp: 200,
+				},
+			}),
+		].join("\n");
+		expect(entriesOf(jsonl)).toEqual([
+			{ text: "Fix the flaky test", role: "user", timestamp: 200, messageIndex: 2 },
+		]);
+	});
+
 	test("excludes a superseded auto-retry attempt but still consumes its index slot", () => {
 		const jsonl = [
 			header(),

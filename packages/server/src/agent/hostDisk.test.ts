@@ -89,6 +89,34 @@ test("bash cannot touch absolute paths outside the workdir", async () => {
 	expect(result).toContain(OUTSIDE_WORKDIR);
 });
 
+test("bash refuses parent-dir clone escapes (cd .. / ../dest)", () => {
+	// Build incident: workdir …/virtuai-guardian/virtuai-guardian, clone landed in
+	// …/virtuai-guardian/gcp-abuse-guardian via relative parent escape.
+	const root = "/Users/pc/workspace/virtuai-guardian/virtuai-guardian";
+	const cases = [
+		"cd .. && git clone --depth 1 https://github.com/uCloud-Global/gcp-abuse-guardian",
+		"cd .. && git clone --depth 1 https://github.com/uCloud-Global/gcp-abuse-guardian gcp-abuse-guardian",
+		"git clone --depth 1 https://github.com/uCloud-Global/gcp-abuse-guardian ../gcp-abuse-guardian",
+		"mkdir -p ../gcp-abuse-guardian && git clone https://github.com/uCloud-Global/gcp-abuse-guardian ../gcp-abuse-guardian",
+	];
+	for (const command of cases) {
+		expect(denyShellCommand(command, root)).toContain(OUTSIDE_WORKDIR);
+	}
+	// Default in-workdir clone stays allowed.
+	expect(
+		denyShellCommand(
+			"git clone --depth 1 https://github.com/uCloud-Global/gcp-abuse-guardian",
+			root,
+		),
+	).toBeNull();
+	expect(
+		denyShellCommand(
+			"git clone --depth 1 https://github.com/uCloud-Global/gcp-abuse-guardian ./gcp-abuse-guardian",
+			root,
+		),
+	).toBeNull();
+});
+
 test("bash cannot scan home or protected macOS folders", async () => {
 	const root = mkdtempSync(join(tmpdir(), "bash-home-"));
 	const cases = [

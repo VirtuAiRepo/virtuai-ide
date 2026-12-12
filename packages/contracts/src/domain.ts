@@ -1845,6 +1845,26 @@ export function isControlMessage(text: string): boolean {
 	return text.startsWith(TODO_NUDGE_PREFIX);
 }
 
+/** Cursor/Claude Superpowers session-start harness (and close tag variants). */
+const EXTREMELY_IMPORTANT_HARNESS =
+	/^\s*<(?:session-start-hook>)?EXTREMELY[_-]IMPORTANT>/i;
+
+/**
+ * Text to show / re-insert from history Prompts; ``null`` means do not list.
+ * Strips Pi ``<skill>…</skill>`` wrappers and drops Superpowers harness dumps
+ * so the Prompts panel is not filled with injected ``<EXTREMELY_IMPORTANT>`` bodies.
+ */
+export function historyPromptText(text: string): string | null {
+	if (!text.trim() || isControlMessage(text)) return null;
+	if (EXTREMELY_IMPORTANT_HARNESS.test(text)) return null;
+	const skill = SKILL_BLOCK.exec(text);
+	if (skill) {
+		const rest = text.slice(skill[0].length).trim();
+		return rest.length > 0 ? rest : null;
+	}
+	return text;
+}
+
 export const IMAGE_MAX_BASE64_BYTES = 4.5 * 1024 * 1024;
 
 export function base64EncodedLength(byteLength: number): number {
