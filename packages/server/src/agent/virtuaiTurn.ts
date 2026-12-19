@@ -43,6 +43,24 @@ export const MAX_VIRTUAI_TOOL_ROUNDS = 48;
 const HOST_TOOL_ABORTED =
 	"Host tool cancelled: the IDE stopped this turn before the tool finished.";
 
+/**
+ * Soft-stop copy from VirtuAI Completions (#437): per-hop token budget pauses
+ * with assistant text (not kind:error). Match this exact shape — do not treat
+ * wall-clock / identical-host hard errors as compactable.
+ */
+const PER_HOP_TOKEN_SOFT_STOP = /This Completions hop hit the per-request token budget/i;
+
+/** Shown once when the IDE auto-compacts after a soft-stop, before the follow-up hop. */
+export const AUTO_COMPACT_CONTINUE_NOTICE = "\n\nAuto-compacting once, then continuing…\n\n";
+
+/**
+ * True when Completions paused this hop on the per-request token soft-stop
+ * (continue / `/compact` assistant text from turn_guards.turn_token_budget_message).
+ */
+export function isCompletionsBudgetSoftStop(text: string): boolean {
+	return PER_HOP_TOKEN_SOFT_STOP.test(text);
+}
+
 function liveEnv(): Record<string, string | undefined> {
 	const proc = Reflect.get(globalThis, "process") as
 		| { env?: Record<string, string | undefined> }
@@ -263,12 +281,13 @@ export async function runVirtuaiTurn(
 	let pendingServerTools: ToolCallSlot[] = [];
 	let pendingRoundText = "";
 	let toolRounds = 0;
+	/** At most one Claude-style auto-compact after a per-hop soft-stop. */
+	let autoCompactUsed = false;
+	const systemMessage = messages[0];
 	try {
 		while (!controller.signal.aborted) {
 			if (toolRounds >= MAX_VIRTUAI_TOOL_ROUNDS) {
-				throw new Error(
-					`VirtuAI host tool loop exceeded ${MAX_VIRTUAI_TOOL_ROUNDS} rounds`,
-				);
+				throw new Error(`VirtuAI host tool loop exceeded ${MAX_VIRTUAI_TOOL_ROUNDS} rounds`);
 			}
 			toolRounds += 1;
 			// `sessionId` here is the IDE chat id (Plan / TodoStore key). Completions
@@ -324,6 +343,39 @@ export async function runVirtuaiTurn(
 			}
 			if (finish !== "tool_calls" || calls.length === 0) {
 				pendingServerTools = [];
+				// Soft-stop (#437): compact the hop-local transcript once, then one
+				// follow-up Completions POST (fresh per-hop budget). Never loops.
+				if (
+					!autoCompactUsed &&
+					!controller.signal.aborted &&
+					isCompletionsBudgetSoftStop(roundText)
+				) {
+					autoCompactUsed = true;
+					answer += AUTO_COMPACT_CONTINUE_NOTICE;
+					paint();
+					try {
+						const summary = await postCompaction(
+							account,
+							messages,
+							completionsSessionId(sessionId),
+							controller.signal,
+							fetchImpl,
+							llmModel,
+						);
+						messages.length = 0;
+						if (systemMessage) messages.push(systemMessage);
+						messages.push({
+							role: "user",
+							content:
+								"Here is an anchored summary of prior work in this turn:\n\n" +
+								`${summary.trim() || "(empty summary)"}\n\n` +
+								"Continue from where you paused. Do not repeat the token-budget notice.",
+						});
+						continue;
+					} catch {
+						// Leave the soft-stop text as the answer; person can continue manually.
+					}
+				}
 				break;
 			}
 
@@ -485,6 +537,53 @@ interface CompletionHandlers {
 	onError: (message: string) => void;
 }
 
+/**
+ * Dump hop-local messages in the shape Completions recognizes as OpenCode
+ * compaction (`is_compaction_request` / dump markers in completions/tools.py).
+ */
+export function dumpMessagesForCompaction(messages: Array<Record<string, unknown>>): string {
+	const lines: string[] = [];
+	for (const msg of messages) {
+		const role = String(msg.role || "");
+		if (role === "system") continue;
+		const content =
+			typeof msg.content === "string"
+				? msg.content
+				: msg.content == null
+					? ""
+					: JSON.stringify(msg.content);
+		if (role === "user") {
+			lines.push(`[user]:\n${content}`);
+			continue;
+		}
+		if (role === "assistant") {
+			lines.push(`[assistant]:\n${content}`);
+			const tools = msg.tool_calls;
+			if (Array.isArray(tools)) {
+				for (const tool of tools) {
+					lines.push(`[assistant tool call]:\n${JSON.stringify(tool)}`);
+				}
+			}
+			continue;
+		}
+		if (role === "tool") {
+			lines.push(`[tool result ${String(msg.tool_call_id || "")}]:\n${content}`);
+		}
+	}
+	return lines.join("\n\n");
+}
+
+function compactionPrompt(messages: Array<Record<string, unknown>>): string {
+	const dump = dumpMessagesForCompaction(messages);
+	return (
+		"Create a new anchored summary of the work so far. " +
+		"Do not answer the conversation itself. " +
+		"Here is the conversation so far:\n\n" +
+		`${dump}\n\n` +
+		"Output exactly the markdown structure. Do not mention the summary process."
+	);
+}
+
 async function postCompletions(
 	account: VirtuaiAccount,
 	messages: Array<Record<string, unknown>>,
@@ -520,6 +619,51 @@ async function postCompletions(
 		throw new Error(await failureText(response));
 	}
 	return readCompletionStream(response.body, signal, live);
+}
+
+/**
+ * OpenCode-shaped compaction POST: empty tools + summary markers so the server
+ * runs on a throwaway compaction_thread_id (does not weaken per-hop guards).
+ */
+async function postCompaction(
+	account: VirtuaiAccount,
+	messages: Array<Record<string, unknown>>,
+	sessionId: string,
+	signal: AbortSignal,
+	fetchImpl: typeof fetch,
+	llmModel?: string | null,
+): Promise<string> {
+	const body: Record<string, unknown> = {
+		model: account.agentId,
+		messages: [{ role: "user", content: compactionPrompt(messages) }],
+		tools: [],
+		stream: true,
+	};
+	const override = llmModel?.trim() ?? "";
+	if (override) body.llm_model = override;
+	const response = await fetchImpl(`${account.server}/v1/chat/completions`, {
+		method: "POST",
+		signal,
+		headers: {
+			Authorization: `Bearer ${account.cliToken}`,
+			"X-Session-Id": sessionId,
+			"X-VirtuAI-Surface": "ide",
+			"Content-Type": "application/json",
+			Accept: "text/event-stream",
+		},
+		body: JSON.stringify(body),
+	});
+	if (!response.ok || !response.body) {
+		throw new Error(await failureText(response));
+	}
+	let summary = "";
+	await readCompletionStream(response.body, signal, {
+		onText: (piece) => {
+			summary += piece;
+		},
+		onReasoning: () => {},
+	});
+	return summary;
 }
 
 /** Resume pending host tools as cancelled after abort — must not use the aborted signal. */

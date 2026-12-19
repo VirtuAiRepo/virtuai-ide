@@ -9,14 +9,24 @@ import { listPlanItemsForTest } from "./hostTodos";
 import { planSessionId, planStoreRel } from "./planSession";
 import { bindVirtuaiConversation } from "./virtuaiHistory";
 import {
+	AUTO_COMPACT_CONTINUE_NOTICE,
 	abortVirtuaiTurn,
+	dumpMessagesForCompaction,
 	healCompletionsAgent,
+	isCompletionsBudgetSoftStop,
 	isVirtuaiAuthError,
 	runVirtuaiTurn,
 	VIRTUAI_AUTH_EXPIRED_MESSAGE,
 	VIRTUAI_AUTH_MISSING_MESSAGE,
 	virtuaiAccount,
 } from "./virtuaiTurn";
+
+const PER_HOP_SOFT_STOP =
+	"This Completions hop hit the per-request token budget " +
+	"(1,000,000 ≥ 1,000,000). I paused here so spend stays bounded — " +
+	"send another message to continue (the next hop gets a fresh budget), " +
+	"or run /compact to shrink the thread. Admins can raise " +
+	"VIRTUAI_COMPLETIONS_TURN_MAX_TOKENS.";
 
 const env = {
 	VIRTUAI_SERVER: "https://virtuai.test",
@@ -232,8 +242,9 @@ test("tool calls apply under the workdir and continue the Completions loop", asy
 test("abort after host tool_calls posts cancel results so Completions can clear", async () => {
 	const workdir = mkdtempSync(join(tmpdir(), "virtuai-abort-"));
 	writeFileSync(join(workdir, "note.txt"), "x");
-	const bodies: Array<{ messages: Array<{ role: string; content?: string | null; tool_call_id?: string }> }> =
-		[];
+	const bodies: Array<{
+		messages: Array<{ role: string; content?: string | null; tool_call_id?: string }>;
+	}> = [];
 	let round = 0;
 	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
 		round += 1;
@@ -280,7 +291,9 @@ test("abort after host tool_calls posts cancel results so Completions can clear"
 			(message) =>
 				message.role === "tool" &&
 				message.tool_call_id === "call-abort" &&
-				String(message.content || "").toLowerCase().includes("cancelled"),
+				String(message.content || "")
+					.toLowerCase()
+					.includes("cancelled"),
 		),
 	);
 	expect(cancelBody).toBeDefined();
@@ -385,6 +398,111 @@ test("auth error helpers match the settle and 401 copy", () => {
 	expect(isVirtuaiAuthError(VIRTUAI_AUTH_MISSING_MESSAGE)).toBe(true);
 	expect(isVirtuaiAuthError(VIRTUAI_AUTH_EXPIRED_MESSAGE)).toBe(true);
 	expect(isVirtuaiAuthError("No VirtuAI agent is available in this workspace.")).toBe(false);
+});
+
+test("soft-stop detector matches #437 per-hop copy only", () => {
+	expect(isCompletionsBudgetSoftStop(PER_HOP_SOFT_STOP)).toBe(true);
+	expect(
+		isCompletionsBudgetSoftStop(
+			"This conversation hit the Completions net-new token budget (1 ≥ 1).",
+		),
+	).toBe(false);
+	expect(
+		isCompletionsBudgetSoftStop("This Completions turn hit the wall-clock limit (600s)."),
+	).toBe(false);
+	expect(isCompletionsBudgetSoftStop("ordinary assistant prose")).toBe(false);
+});
+
+test("compaction dump uses OpenCode markers Completions recognizes", () => {
+	const dump = dumpMessagesForCompaction([
+		{ role: "system", content: "sys" },
+		{ role: "user", content: "build it" },
+		{
+			role: "assistant",
+			content: "working",
+			tool_calls: [{ id: "c1", function: { name: "read", arguments: "{}" } }],
+		},
+		{ role: "tool", tool_call_id: "c1", content: "ok" },
+	]);
+	expect(dump).toContain("[user]:");
+	expect(dump).toContain("build it");
+	expect(dump).toContain("[assistant tool call]:");
+	expect(dump).not.toContain("sys");
+});
+
+test("per-hop soft-stop auto-compacts once then continues with a follow-up hop", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-autocompact-"));
+	const events: PiEvent[] = [];
+	const bodies: Array<{
+		tools?: unknown;
+		messages: Array<{ role: string; content?: string | null }>;
+	}> = [];
+	let round = 0;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		round += 1;
+		const body = JSON.parse(String(init?.body ?? "{}")) as (typeof bodies)[number];
+		bodies.push(body);
+		if (round === 1) {
+			expect(Array.isArray(body.tools) && body.tools.length > 0).toBe(true);
+			return stream(completionChunks(PER_HOP_SOFT_STOP));
+		}
+		if (round === 2) {
+			// Compaction POST: empty tools + anchored-summary markers.
+			expect(body.tools).toEqual([]);
+			const prompt = String(body.messages[0]?.content || "");
+			expect(prompt).toMatch(/anchored summary/i);
+			expect(prompt).toContain("[user]:");
+			return stream(completionChunks("## Summary\n- was building"));
+		}
+		// Follow-up hop after compact — normal tools again.
+		expect(Array.isArray(body.tools) && body.tools.length > 0).toBe(true);
+		const continueMsg = body.messages.find((message) => message.role === "user");
+		expect(String(continueMsg?.content || "")).toContain("Continue from where you paused");
+		expect(String(continueMsg?.content || "")).toContain("## Summary");
+		return stream(completionChunks("Resumed after compact."));
+	});
+	await runVirtuaiTurn("local-autocompact", "build the feature", (event) => events.push(event), {
+		env,
+		fetchImpl,
+		workdir,
+	});
+	expect(round).toBe(3);
+	expect(events.at(-1)).toEqual({ type: "agent_settled", terminal: null });
+	const updates = events.filter((event) => event.type === "message_update");
+	const last = updates.at(-1);
+	expect(last?.type).toBe("message_update");
+	if (last?.type === "message_update") {
+		const partial = (
+			last.assistantMessageEvent as {
+				partial?: { content?: Array<{ type: string; text?: string }> };
+			}
+		).partial;
+		const text = partial?.content?.find((part) => part.type === "text")?.text || "";
+		expect(text).toContain(PER_HOP_SOFT_STOP.slice(0, 40));
+		expect(text).toContain(AUTO_COMPACT_CONTINUE_NOTICE.trim());
+		expect(text).toContain("Resumed after compact.");
+	}
+});
+
+test("soft-stop auto-compact runs at most once even if the follow-up soft-stops again", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-autocompact-once-"));
+	let round = 0;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		round += 1;
+		const body = JSON.parse(String(init?.body ?? "{}")) as { tools?: unknown[] };
+		if (round === 1 || round === 3) {
+			return stream(completionChunks(PER_HOP_SOFT_STOP));
+		}
+		expect(body.tools).toEqual([]);
+		return stream(completionChunks("summary"));
+	});
+	await runVirtuaiTurn("local-autocompact-once", "keep going", () => {}, {
+		env,
+		fetchImpl,
+		workdir,
+	});
+	// soft-stop → compact → soft-stop again → stop (no second compact)
+	expect(round).toBe(3);
 });
 
 test("a signed-in workspace with no agent does not ask Pi for a key", async () => {
