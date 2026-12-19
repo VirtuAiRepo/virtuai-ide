@@ -14,8 +14,8 @@ import { Switch } from "@thinkrail/ui/switch";
 import { IconTooltip } from "@thinkrail/ui/tooltip";
 import { cn } from "@thinkrail/ui/utils";
 import { useCallback, useEffect, useState } from "react";
-import { toast, useAppStore } from "@/store";
 import { PRODUCT_NAME } from "@/constants/branding";
+import { toast, useAppStore } from "@/store";
 import { errorText, getTransport, reloadSessionResourcesWithSkillBaseline } from "@/transport";
 import {
 	deriveProjectTrustNotice,

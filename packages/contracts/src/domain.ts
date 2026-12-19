@@ -1846,8 +1846,7 @@ export function isControlMessage(text: string): boolean {
 }
 
 /** Cursor/Claude Superpowers session-start harness (and close tag variants). */
-const EXTREMELY_IMPORTANT_HARNESS =
-	/^\s*<(?:session-start-hook>)?EXTREMELY[_-]IMPORTANT>/i;
+const EXTREMELY_IMPORTANT_HARNESS = /^\s*<(?:session-start-hook>)?EXTREMELY[_-]IMPORTANT>/i;
 
 /**
  * Text to show / re-insert from history Prompts; ``null`` means do not list.

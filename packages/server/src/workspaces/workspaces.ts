@@ -170,8 +170,7 @@ export async function openExistingWorktree(
 	const projectOwner = loadProjects().find(
 		(candidate) => candidate.id !== projectId && canonicalPath(candidate.path) === wantedPath,
 	);
-	if (projectOwner)
-		throw new Error("This worktree is already open under another VirtuAI project");
+	if (projectOwner) throw new Error("This worktree is already open under another VirtuAI project");
 
 	const all = loadWorkspaces();
 	const existing = all.find((workspace) => canonicalPath(workspace.worktreePath) === wantedPath);
@@ -407,8 +406,7 @@ export function renameWorkspace(
 	if (!project) throw new Error(`Unknown project: ${ws.projectId}`);
 
 	if (ws.kind === "default") throw new Error("The Default workspace cannot be renamed");
-	if (ws.kind === "external")
-		throw new Error("An existing worktree cannot be renamed by VirtuAI");
+	if (ws.kind === "external") throw new Error("An existing worktree cannot be renamed by VirtuAI");
 	const displayName = toDisplayName(requestedName);
 	if (!displayName) throw new Error(`Invalid workspace name: ${requestedName}`);
 	const wanted = opts.branch === undefined ? "" : branchSlug(opts.branch);

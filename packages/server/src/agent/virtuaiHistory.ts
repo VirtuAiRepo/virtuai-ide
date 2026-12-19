@@ -7,6 +7,7 @@
  */
 
 import type { HistoryScope, HistorySearchResult, PromptHit } from "@thinkrail/contracts";
+import type { CompletionsFetch } from "./virtuaiTurn";
 
 export interface VirtuaiConversationRow {
 	id: number;
@@ -134,7 +135,7 @@ export function conversationToPromptHit(
 		text: title || "Conversation",
 		timestamp: stamp(row),
 		sessionId: row.session_id,
-		sessionTitle: title || undefined,
+		...(title ? { sessionTitle: title } : {}),
 		workspaceId: ideWorkspaceId,
 		...(projectId ? { projectId } : {}),
 		cwd: "virtuai",
@@ -164,7 +165,7 @@ export function opencodeHubToPromptHit(
 		text: short || "Completions chat",
 		timestamp: stampIso(row.last_message_at || row.created_at),
 		sessionId,
-		sessionTitle: short || undefined,
+		...(short ? { sessionTitle: short } : {}),
 		workspaceId: ideWorkspaceId,
 		...(projectId ? { projectId } : {}),
 		cwd: "virtuai",
@@ -207,7 +208,7 @@ async function fetchWebChatRows(
 	account: { server: string; token: string; workspaceId: string; agentId: string },
 	query: string,
 	limit: number,
-	fetchImpl: typeof fetch,
+	fetchImpl: CompletionsFetch,
 ): Promise<VirtuaiConversationRow[]> {
 	const params = new URLSearchParams({ limit: String(limit), offset: "0" });
 	if (query) params.set("q", query.slice(0, 120));
@@ -223,7 +224,7 @@ async function fetchOpencodeHubRows(
 	account: { server: string; token: string; workspaceId: string; agentId: string },
 	query: string,
 	limit: number,
-	fetchImpl: typeof fetch,
+	fetchImpl: CompletionsFetch,
 ): Promise<VirtuaiHubConversationRow[]> {
 	const params = new URLSearchParams({
 		page: "1",
@@ -249,7 +250,7 @@ export async function searchVirtuaiConversations(
 	projectId: string | undefined,
 	limit = 50,
 	env: Record<string, string | undefined> = liveEnv(),
-	fetchImpl: typeof fetch = fetch,
+	fetchImpl: CompletionsFetch = fetch,
 	scope: HistoryScope | undefined = undefined,
 ): Promise<HistorySearchResult> {
 	if (virtuaiHistoryNeedsAgent(env)) {
@@ -330,7 +331,7 @@ function hubMessagesToRows(
 export async function fetchVirtuaiConversationMessages(
 	sessionId: string,
 	env: Record<string, string | undefined> = liveEnv(),
-	fetchImpl: typeof fetch = fetch,
+	fetchImpl: CompletionsFetch = fetch,
 ): Promise<VirtuaiMessageRow[]> {
 	const account = virtuaiHistoryAccount(env);
 	if (!account) throw new Error("VirtuAI session missing");
@@ -380,7 +381,7 @@ export function bindFromHistorySession(
 export async function deleteVirtuaiConversation(
 	sessionId: string,
 	env: Record<string, string | undefined> = liveEnv(),
-	fetchImpl: typeof fetch = fetch,
+	fetchImpl: CompletionsFetch = fetch,
 ): Promise<void> {
 	const account = virtuaiHistoryAccount(env);
 	if (!account) throw new Error("VirtuAI session missing");

@@ -9,8 +9,8 @@ import {
 	FIRST_PROMPT_MAX_LENGTH,
 	firstPromptHead,
 	firstPromptOfTexts,
-	historyPromptText,
 	hasControlCharacter,
+	historyPromptText,
 	IMAGE_MAX_BASE64_BYTES,
 	interruptedResource,
 	isCodeFontSize,
@@ -310,14 +310,10 @@ describe("firstPromptHead", () => {
 
 	test("historyPromptText drops Superpowers harness and skill-only dumps", () => {
 		expect(
-			historyPromptText(
-				"<EXTREMELY_IMPORTANT>\nYou have superpowers.\n</EXTREMELY_IMPORTANT>",
-			),
+			historyPromptText("<EXTREMELY_IMPORTANT>\nYou have superpowers.\n</EXTREMELY_IMPORTANT>"),
 		).toBeNull();
 		expect(
-			historyPromptText(
-				"<EXTREMELY-IMPORTANT>\nYou have superpowers.\n</EXTREMELY-IMPORTANT>",
-			),
+			historyPromptText("<EXTREMELY-IMPORTANT>\nYou have superpowers.\n</EXTREMELY-IMPORTANT>"),
 		).toBeNull();
 		const skillOnly =
 			'<skill name="using-superpowers" location="/s/SKILL.md">\n<EXTREMELY-IMPORTANT>\nbody\n</EXTREMELY-IMPORTANT>\n</skill>';

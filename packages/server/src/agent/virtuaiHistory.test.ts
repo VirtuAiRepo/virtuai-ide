@@ -15,6 +15,7 @@ import {
 	virtuaiConversationFor,
 	virtuaiHistoryAccount,
 } from "./virtuaiHistory";
+import type { CompletionsFetch } from "./virtuaiTurn";
 
 const env = {
 	VIRTUAI_SERVER: "https://virtuai.test",
@@ -73,7 +74,7 @@ test("searchVirtuaiConversations merges web_chat and opencode by recency", async
 			);
 		}
 		throw new Error(`unexpected url ${url}`);
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	const result = await searchVirtuaiConversations("", "ws-ide", "proj-1", 50, env, fetchImpl);
 	expect(result.prompts.map((p) => p.sessionId)).toEqual(["opencode:01today", "web_chat_old"]);
 	expect(result.prompts[0]?.sessionTitle).toBe("Today lead exam");
@@ -123,7 +124,7 @@ test("searchVirtuaiConversations keeps web_chat when opencode list is forbidden"
 			);
 		}
 		return new Response("forbidden", { status: 403 });
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	const result = await searchVirtuaiConversations("", "ws-ide", "proj-1", 50, env, fetchImpl);
 	expect(result.prompts.map((p) => p.sessionId)).toEqual(["web_chat_1"]);
 });
@@ -164,7 +165,7 @@ test("searchVirtuaiConversations chat scope keeps only the bound Completions con
 				],
 			}),
 		);
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	const result = await searchVirtuaiConversations("", "ws-ide", "proj-1", 50, env, fetchImpl, {
 		kind: "chat",
 		sessionId: "ide-tab-1",
@@ -205,7 +206,7 @@ test("searchVirtuaiConversations reports no-agent when console JWT lacks an agen
 		{ ...env, VIRTUAI_AGENT_ID: "" },
 		(async () => {
 			throw new Error("must not fetch");
-		}) as typeof fetch,
+		}) as CompletionsFetch,
 	);
 	expect(result).toMatchObject({
 		prompts: [],
@@ -218,7 +219,7 @@ test("searchVirtuaiConversations empty agent list uses no-conversations, not no-
 	const fetchImpl = (async (url: string) => {
 		if (url.includes("/api/web-chat/")) return new Response(JSON.stringify([]));
 		return new Response(JSON.stringify({ conversations: [] }));
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	const result = await searchVirtuaiConversations("", "ws-ide", "proj-1", 50, env, fetchImpl);
 	expect(result.emptyReason).toBe("no-conversations");
 });

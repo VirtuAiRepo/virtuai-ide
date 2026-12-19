@@ -4,11 +4,7 @@ import {
 	parseSessionEntries,
 	type SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import {
-	historyPromptText,
-	isRetriedAttempt,
-	isTranscriptMessageRole,
-} from "@thinkrail/contracts";
+import { historyPromptText, isRetriedAttempt, isTranscriptMessageRole } from "@thinkrail/contracts";
 
 export interface HistoryEntry {
 	text: string;

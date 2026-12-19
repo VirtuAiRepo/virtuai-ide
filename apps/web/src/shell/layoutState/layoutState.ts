@@ -22,8 +22,6 @@ import {
 	ensureWorkbenchToolPlacementIds,
 	instantiateWorkbenchFrame,
 	LAYOUT_TOOLS,
-	withoutHiddenLayoutTools,
-	withoutHiddenToolsFromFrame,
 	minimumBottomGroupLimit,
 	minimumSideGroupLimit,
 	normalizeWorkspaceView,
@@ -34,6 +32,8 @@ import {
 	type WorkbenchFrame,
 	type WorkspaceLayoutDocument,
 	type WorkspaceViewState,
+	withoutHiddenLayoutTools,
+	withoutHiddenToolsFromFrame,
 } from "../layout";
 
 const LOCAL_LAYOUT_VERSION = 1;

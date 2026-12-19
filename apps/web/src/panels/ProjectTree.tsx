@@ -50,6 +50,7 @@ import { AttentionDot } from "@/components/AttentionDot";
 import { RunningIcon } from "@/components/RunningIcon";
 import { copyText, platformShortcutLabel } from "@/lib";
 import { useNow } from "../components/useNow";
+import { WORKSPACE_SETTLE_OFFERED } from "../shell/virtuaiSurface";
 import {
 	isDefaultWorkspace,
 	isExternalWorkspace,
@@ -85,7 +86,6 @@ import {
 	settledShelfNoticed,
 } from "./settledShelfNotice";
 import { startProjectSetupChat } from "./setupPrompt";
-import { WORKSPACE_SETTLE_OFFERED } from "../shell/virtuaiSurface";
 import { useOpenProject } from "./useOpenProject";
 import {
 	canRenameProject,

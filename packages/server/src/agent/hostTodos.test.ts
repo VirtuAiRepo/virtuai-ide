@@ -64,12 +64,7 @@ test("todo_list / todo_update / todo_add / todo_remove cover the agent loop", ()
 	const first = items.find((todo) => todo.title === "Step one");
 	expect(first).toBeDefined();
 	expect(
-		applyTodoHostCall(
-			"todo_update",
-			{ id: first!.id, status: "in_progress" },
-			root,
-			SESSION,
-		),
+		applyTodoHostCall("todo_update", { id: first?.id, status: "in_progress" }, root, SESSION),
 	).toContain("[~]");
 
 	expect(applyTodoHostCall("todo_add", { title: "Loose agent note" }, root, SESSION)).toContain(
@@ -79,11 +74,11 @@ test("todo_list / todo_update / todo_add / todo_remove cover the agent loop", ()
 		(todo) => todo.title === "Loose agent note",
 	);
 	expect(agentLoose?.origin).toBe("agent");
-	expect(applyTodoHostCall("todo_remove", { id: agentLoose!.id }, root, SESSION)).toContain(
+	expect(applyTodoHostCall("todo_remove", { id: agentLoose?.id }, root, SESSION)).toContain(
 		"Removed",
 	);
 
 	new TodoStore(root, SESSION).add({ title: "User locked", origin: "user" });
 	const user = listPlanItemsForTest(root, SESSION).find((todo) => todo.title === "User locked");
-	expect(applyTodoHostCall("todo_remove", { id: user!.id }, root, SESSION)).toMatch(/Refused/);
+	expect(applyTodoHostCall("todo_remove", { id: user?.id }, root, SESSION)).toMatch(/Refused/);
 });

@@ -32,7 +32,7 @@ function workingBadgeReplay(sessionId: string): StreamReplay {
 				type: "text",
 				partial: { role: "assistant", content, stopReason: "stop" },
 			},
-		} as PiEvent);
+		} as unknown as PiEvent);
 
 	return {
 		steps: [

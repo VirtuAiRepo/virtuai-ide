@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { STORE_DIR } from "pi-todos/core";
-import { bindVirtuaiConversation } from "./virtuaiHistory";
 import { completionsSessionId, planSessionId, planStoreRel } from "./planSession";
+import { bindVirtuaiConversation } from "./virtuaiHistory";
 
 test("plan session id is always the IDE chat id, even after a Completions bind", () => {
 	const ide = "ide-chat-abc";

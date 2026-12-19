@@ -1,4 +1,9 @@
-import { RiArrowRightLine as ArrowRight, RiFileTextLine as FileText, RiGitBranchLine as GitBranch, type RemixiconComponentType } from "@remixicon/react";
+import {
+	RiArrowRightLine as ArrowRight,
+	RiFileTextLine as FileText,
+	RiGitBranchLine as GitBranch,
+	type RemixiconComponentType,
+} from "@remixicon/react";
 import type { MessageKey } from "@thinkrail/locales";
 import { useT } from "@thinkrail/locales/react";
 import { Button } from "@thinkrail/ui/button";

@@ -125,7 +125,6 @@ test("the rail + starts a new project without the setup chat, and a taken folder
 	await expect(second).toBeVisible();
 });
 
-
 test("a cold start shows the local intro once, then Get started leaves it", async ({
 	page,
 	baseURL,

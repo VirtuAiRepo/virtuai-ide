@@ -11,6 +11,7 @@ import { bindVirtuaiConversation } from "./virtuaiHistory";
 import {
 	AUTO_COMPACT_CONTINUE_NOTICE,
 	abortVirtuaiTurn,
+	type CompletionsFetch,
 	dumpMessagesForCompaction,
 	healCompletionsAgent,
 	isCompletionsBudgetSoftStop,
@@ -58,7 +59,7 @@ function completionChunks(text: string, finish = "stop"): string[] {
 }
 
 /** Every turn probes Completions eligibility first; answer with the env agent id. */
-function withModels(inner: typeof fetch, agentId = env.VIRTUAI_AGENT_ID): typeof fetch {
+function withModels(inner: CompletionsFetch, agentId = env.VIRTUAI_AGENT_ID): CompletionsFetch {
 	return (async (url: string, init?: RequestInit) => {
 		if (String(url).endsWith("/v1/models")) {
 			return new Response(
@@ -69,7 +70,7 @@ function withModels(inner: typeof fetch, agentId = env.VIRTUAI_AGENT_ID): typeof
 			);
 		}
 		return inner(url, init);
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 }
 
 test("an account needs the server, console token, CLI token, workspace and an agent", () => {
@@ -84,7 +85,7 @@ test("missing workdir settles without calling Completions", async () => {
 	const fetchImpl = (() => {
 		called = true;
 		return Promise.resolve(new Response(""));
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	await runVirtuaiTurn("local-noworkdir", "hello", (event) => events.push(event), {
 		env,
 		fetchImpl,
@@ -129,9 +130,9 @@ test("a Completions reply is painted and never sends workdir on the wire", async
 
 test("VIRTUAI_LLM_MODEL is sent as Completions llm_model", async () => {
 	const workdir = mkdtempSync(join(tmpdir(), "virtuai-llm-"));
-	let captured: Record<string, unknown> | null = null;
+	const captured = { body: null as Record<string, unknown> | null };
 	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
-		captured = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+		captured.body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
 		return stream(completionChunks("ok"));
 	});
 	await runVirtuaiTurn("local-llm", "hello", () => {}, {
@@ -139,8 +140,8 @@ test("VIRTUAI_LLM_MODEL is sent as Completions llm_model", async () => {
 		fetchImpl,
 		workdir,
 	});
-	expect(captured?.model).toBe("agent-1");
-	expect(captured?.llm_model).toBe("claude-sonnet-4-6");
+	expect(captured.body?.model).toBe("agent-1");
+	expect(captured.body?.llm_model).toBe("claude-sonnet-4-6");
 });
 
 test("reasoning_content streams as a Thinking block while the turn runs", async () => {
@@ -328,7 +329,7 @@ test("a stale agent id is replaced from /v1/models before Completions is called"
 		expect(body.model).toBe("agent-alive");
 		expect(body.model).not.toBe("bom-specialist-gone");
 		return stream(completionChunks("OK"));
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	await runVirtuaiTurn("local-heal", "hello", (event) => events.push(event), {
 		env: turnEnv,
 		fetchImpl,
@@ -367,7 +368,7 @@ test("Unknown agent mid-flight still heals once and retries Completions", async 
 		}
 		expect(body.model).toBe("agent-next");
 		return stream(completionChunks("OK"));
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	await runVirtuaiTurn("local-heal-race", "hello", (event) => events.push(event), {
 		env: turnEnv,
 		fetchImpl,
@@ -511,7 +512,7 @@ test("a signed-in workspace with no agent does not ask Pi for a key", async () =
 	const fetchImpl = (() => {
 		called = true;
 		return Promise.resolve(new Response(""));
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 	await runVirtuaiTurn("local-3", "hello", (event) => events.push(event), {
 		env: { ...env, VIRTUAI_AGENT_ID: "" },
 		fetchImpl,
@@ -532,9 +533,9 @@ test("after a history bind, Completions uses the VirtuAI id but the plan key sta
 	expect(planStoreRel(ideSession)).toContain(ideSession);
 	expect(planStoreRel(ideSession)).not.toContain(virtuaiSession);
 
-	let sessionHeader: string | null = null;
+	const sessionHeader = { value: null as string | null };
 	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
-		sessionHeader = new Headers(init?.headers).get("X-Session-Id");
+		sessionHeader.value = new Headers(init?.headers).get("X-Session-Id");
 		return stream(completionChunks("ok"));
 	});
 	await runVirtuaiTurn(ideSession, "hello", () => {}, {
@@ -542,7 +543,7 @@ test("after a history bind, Completions uses the VirtuAI id but the plan key sta
 		fetchImpl,
 		workdir: mkdtempSync(join(tmpdir(), "virtuai-bind-")),
 	});
-	expect(sessionHeader).toBe(virtuaiSession);
+	expect(sessionHeader.value).toBe(virtuaiSession);
 });
 
 test("todo_write from Completions writes the IDE plan file and keeps user items", async () => {

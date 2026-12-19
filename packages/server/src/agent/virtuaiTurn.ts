@@ -122,7 +122,7 @@ export function isVirtuaiAuthError(message: string): boolean {
 /** Agent ids Completions will accept for this CLI token's workspace. */
 export async function listCompletionsAgentIds(
 	account: Pick<VirtuaiAccount, "server" | "cliToken">,
-	fetchImpl: typeof fetch = fetch,
+	fetchImpl: CompletionsFetch = fetch,
 ): Promise<string[]> {
 	const response = await fetchImpl(`${account.server}/v1/models`, {
 		headers: {
@@ -160,7 +160,7 @@ export async function listCompletionsAgentIds(
 export async function healCompletionsAgent(
 	account: VirtuaiAccount,
 	env: Record<string, string | undefined>,
-	fetchImpl: typeof fetch = fetch,
+	fetchImpl: CompletionsFetch = fetch,
 ): Promise<string | null> {
 	const ids = await listCompletionsAgentIds(account, fetchImpl);
 	if (ids.length === 0) return null;
@@ -171,9 +171,12 @@ export async function healCompletionsAgent(
 	return next;
 }
 
+/** Narrow fetch used by Completions — tests supply this without DOM `preconnect`. */
+export type CompletionsFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
 export interface RunVirtuaiTurnOptions {
 	env?: Record<string, string | undefined>;
-	fetchImpl?: typeof fetch;
+	fetchImpl?: CompletionsFetch;
 	/** Absolute IDE workdir. Never sent to VirtuAI as a filesystem root. */
 	workdir?: string | null;
 	ask?: HostAsk | null;
@@ -235,7 +238,7 @@ export async function runVirtuaiTurn(
 	emit({
 		type: "message_start",
 		message: { role: "assistant", content: [], stopReason: "stop" },
-	} as PiEvent);
+	} as unknown as PiEvent);
 
 	let answer = "";
 	let thinking = "";
@@ -258,7 +261,7 @@ export async function runVirtuaiTurn(
 				type: "text",
 				partial: { role: "assistant", content, stopReason: "stop" },
 			},
-		} as PiEvent);
+		} as unknown as PiEvent);
 	};
 
 	const messages: Array<Record<string, unknown>> = [
@@ -589,7 +592,7 @@ async function postCompletions(
 	messages: Array<Record<string, unknown>>,
 	sessionId: string,
 	signal: AbortSignal,
-	fetchImpl: typeof fetch,
+	fetchImpl: CompletionsFetch,
 	live: { onText: (text: string) => void; onReasoning: (text: string) => void },
 	llmModel?: string | null,
 ): Promise<{ calls: ToolCallSlot[]; finish: string }> {
@@ -630,7 +633,7 @@ async function postCompaction(
 	messages: Array<Record<string, unknown>>,
 	sessionId: string,
 	signal: AbortSignal,
-	fetchImpl: typeof fetch,
+	fetchImpl: CompletionsFetch,
 	llmModel?: string | null,
 ): Promise<string> {
 	const body: Record<string, unknown> = {
@@ -671,7 +674,7 @@ async function postToolCancel(
 	account: VirtuaiAccount,
 	messages: Array<Record<string, unknown>>,
 	sessionId: string,
-	fetchImpl: typeof fetch,
+	fetchImpl: CompletionsFetch,
 	llmModel?: string | null,
 ): Promise<void> {
 	const body: Record<string, unknown> = {
@@ -794,9 +797,9 @@ function applyCompletionLine(line: string, handlers: CompletionHandlers): void {
 	if (delta.content) handlers.onText(String(delta.content));
 	for (const tool of delta.tool_calls || []) {
 		handlers.onTool(Number(tool.index || 0), {
-			id: tool.id,
-			name: tool.function?.name,
-			arguments: tool.function?.arguments,
+			...(tool.id ? { id: tool.id } : {}),
+			...(tool.function?.name ? { name: tool.function.name } : {}),
+			...(tool.function?.arguments ? { arguments: tool.function.arguments } : {}),
 		});
 	}
 }
