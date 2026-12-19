@@ -15,12 +15,7 @@ import {
 } from "pi-todos/core";
 import { planSessionId } from "./planSession";
 
-export type TodoHostName =
-	| "todo_list"
-	| "todo_write"
-	| "todo_add"
-	| "todo_update"
-	| "todo_remove";
+export type TodoHostName = "todo_list" | "todo_write" | "todo_add" | "todo_update" | "todo_remove";
 
 const TODO_NAMES = new Set<string>([
 	"todo_list",
@@ -90,10 +85,11 @@ function parseWritePlan(args: Record<string, unknown>): WritePlan | string {
 			const stepTitle = str(step.title)?.trim();
 			if (!stepTitle) return `Group "${title}" has a step without a title.`;
 			const status = asStatus(step.status);
+			const note = str(step.note);
 			todos.push({
 				title: stepTitle,
 				...(status ? { status } : {}),
-				...(str(step.note) ? { note: str(step.note)! } : {}),
+				...(note ? { note } : {}),
 			});
 		}
 		groups.push({ title, todos });

@@ -12,11 +12,7 @@ describe("virtuaiSurface", () => {
 		expect(HIDDEN_LAYOUT_TOOLS).not.toContain("plan");
 		expect(isLayoutToolOffered("plan")).toBe(true);
 		expect(isLayoutToolOffered("files")).toBe(true);
-		expect(offeredLayoutTools(["plan", "files", "chat"])).toEqual([
-			"plan",
-			"files",
-			"chat",
-		]);
+		expect(offeredLayoutTools(["plan", "files", "chat"])).toEqual(["plan", "files", "chat"]);
 	});
 
 	test("settle and JetBrains quota stay off the VirtuAI product surface", () => {

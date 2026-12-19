@@ -18,8 +18,6 @@ export function isLayoutToolOffered(tool: LayoutToolId): boolean {
 	return !HIDDEN.has(tool);
 }
 
-export function offeredLayoutTools(
-	tools: readonly LayoutToolId[],
-): LayoutToolId[] {
+export function offeredLayoutTools(tools: readonly LayoutToolId[]): LayoutToolId[] {
 	return tools.filter(isLayoutToolOffered);
 }

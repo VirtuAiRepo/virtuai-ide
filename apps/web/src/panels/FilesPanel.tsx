@@ -1,8 +1,4 @@
-import {
-	RiCollapseVerticalLine,
-	RiFileAddLine,
-	RiFolderAddLine,
-} from "@remixicon/react";
+import { RiCollapseVerticalLine, RiFileAddLine, RiFolderAddLine } from "@remixicon/react";
 import { useT } from "@thinkrail/locales/react";
 import { ToggleSegment } from "@thinkrail/ui/toggle-segment";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -102,11 +98,17 @@ export function FilesPanel({ workspaceId }: { workspaceId: string }) {
 			<NamePromptDialog
 				open={createKind !== null}
 				title={
-					createKind === "folder" ? t("panels.files.newFolderTitle") : t("panels.files.newFileTitle")
+					createKind === "folder"
+						? t("panels.files.newFolderTitle")
+						: t("panels.files.newFileTitle")
 				}
 				description={t("panels.files.newPathHint")}
 				label={t("panels.files.pathLabel")}
-				placeholder={createKind === "folder" ? "docs/notes" : "src/hello.ts"}
+				placeholder={
+					createKind === "folder"
+						? t("panels.files.newFolderPlaceholder")
+						: t("panels.files.newFilePlaceholder")
+				}
 				confirmLabel={t("panels.files.create")}
 				confirmTestId="files-create-confirm"
 				onOpenChange={(open) => {

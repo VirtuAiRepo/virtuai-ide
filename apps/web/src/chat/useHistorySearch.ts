@@ -9,8 +9,8 @@ import { type ChatLocationRequest, useAppStore } from "@/store";
 import { getTransport } from "@/transport";
 import { type ScopeKind, scopesForResult } from "./historyScopes";
 
+export { SCOPE_ORDER, type ScopeKind, scopesForResult } from "./historyScopes";
 export type { ChatLocationRequest };
-export { SCOPE_ORDER, scopesForResult, type ScopeKind } from "./historyScopes";
 
 export type HistoryStage = "compact" | "zoomed";
 

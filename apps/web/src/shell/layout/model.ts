@@ -156,9 +156,7 @@ export function chatIsDocked(document: WorkspaceLayoutDocument): boolean {
 }
 
 /** The chat lives in its own right-hand pane, directly under the review pane. */
-export function placeChatBesideReview(
-	document: WorkspaceLayoutDocument,
-): WorkspaceLayoutDocument {
+export function placeChatBesideReview(document: WorkspaceLayoutDocument): WorkspaceLayoutDocument {
 	if (findPlacedResource(document, toolTab("chat"))) return document;
 	const tab = toolTab("chat");
 	const groups = document.right.groups;
@@ -508,8 +506,7 @@ export function findPlacedResource(
 
 export function unplacedTools(document: WorkspaceLayoutDocument): readonly LayoutToolId[] {
 	return LAYOUT_TOOLS.filter(
-		(tool) =>
-			isLayoutToolOffered(tool) && findPlacedResource(document, toolTab(tool)) === null,
+		(tool) => isLayoutToolOffered(tool) && findPlacedResource(document, toolTab(tool)) === null,
 	);
 }
 
@@ -1119,9 +1116,7 @@ export function withoutHiddenLayoutTools(
 
 /** Strip hidden tools from the shared workbench frame (persisted layouts). */
 export function withoutHiddenToolsFromFrame(frame: WorkbenchFrame): WorkbenchFrame {
-	const stripGroups = (
-		groups: readonly WorkbenchAuxiliaryGroup[],
-	): WorkbenchAuxiliaryGroup[] =>
+	const stripGroups = (groups: readonly WorkbenchAuxiliaryGroup[]): WorkbenchAuxiliaryGroup[] =>
 		groups.map((group) => {
 			const tools = group.tools.filter((tab) => isLayoutToolOffered(tab.tool));
 			return tools.length === group.tools.length ? group : { ...group, tools };
@@ -1139,9 +1134,7 @@ export function withoutHiddenToolsFromFrame(frame: WorkbenchFrame): WorkbenchFra
 	}
 	const leftChanged = leftGroups.some((group, index) => group !== frame.left.groups[index]);
 	const rightChanged = rightGroups.some((group, index) => group !== frame.right.groups[index]);
-	const bottomChanged = bottomGroups.some(
-		(group, index) => group !== frame.bottom.groups[index],
-	);
+	const bottomChanged = bottomGroups.some((group, index) => group !== frame.bottom.groups[index]);
 	if (!leftChanged && !rightChanged && !bottomChanged && !restoreChanged) return frame;
 	return {
 		...frame,

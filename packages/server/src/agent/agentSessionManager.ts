@@ -76,6 +76,7 @@ import {
 } from "../persistence";
 import { removeWorkspaceResourceHistory } from "../resourceHistory";
 import { trashFile } from "../trash";
+import { getWorkspace } from "../workspaces";
 import {
 	anthropicExtraUsageWarningEnabledOnDisk,
 	type ExtraUsageSubject,
@@ -128,7 +129,6 @@ import {
 import { catalogProviderAuth } from "./providerAuth";
 import { REQUEST_REVIEW_TOOL_NAME } from "./requestReviewTool";
 import { projectSessionEvent } from "./sessionEventProjection";
-import { getWorkspace } from "../workspaces";
 import { repairDanglingToolCalls } from "./sessionRepair";
 import { deriveSessionState } from "./sessionState";
 import type { SkillAdmissionContext } from "./skillAdmission";

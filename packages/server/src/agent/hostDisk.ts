@@ -8,11 +8,13 @@
  * Drive, Desktop, or the rest of the home folder and trip macOS TCC prompts.
  */
 
+import { spawnSync } from "node:child_process";
 import {
+	type Dirent,
 	existsSync,
 	mkdirSync,
-	readFileSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
 	statSync,
 	unlinkSync,
@@ -20,15 +22,13 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { spawnSync } from "node:child_process";
 
 export const DECLINED =
 	"Command not run: the user did not authorize it (declined). They may run it " +
 	"themselves; if they do, its output will be sent to you. Do not try to run it " +
 	"another way — wait, or continue without it.";
 
-export const OUTSIDE_WORKDIR =
-	"outside the working directory (and not on the allowlist)";
+export const OUTSIDE_WORKDIR = "outside the working directory (and not on the allowlist)";
 
 export const SENSITIVE_DENIED =
 	"blocked: path is a protected macOS location (Photos, iCloud Drive, " +
@@ -70,7 +70,7 @@ export function jailPath(
 	allowedRoots: string[] = [],
 ): string | null {
 	const roots = normalizeRoots(workdir, allowedRoots);
-	const candidate = raw && raw.trim() ? raw.trim() : ".";
+	const candidate = raw?.trim() ? raw.trim() : ".";
 	const absolute = resolve(roots[0], candidate);
 	if (isSensitivePath(absolute)) return null;
 	return rootContaining(absolute, roots);
@@ -124,7 +124,7 @@ export function denyShellCommand(
 		.replace(/(^|[\s"'`;|&])~(?=[\s"'`;|&]|$)/g, `$1${home}`);
 	// Bare home / /Users probes — never allow broad scans of the user's home.
 	if (
-		/(?:^|[\s"'`;|&])(?:ls|find|mdfind|du|tree|stat|cat|head|tail|less|rg|grep|fd)\s+(?:\/Users\/[^/\s]+(?![\/\w]))/.test(
+		/(?:^|[\s"'`;|&])(?:ls|find|mdfind|du|tree|stat|cat|head|tail|less|rg|grep|fd)\s+(?:\/Users\/[^/\s]+(?![/\w]))/.test(
 			expanded,
 		) ||
 		/(?:^|[\s"'`;|&])(?:ls|find|mdfind|du|tree)\s+\/Users(?:\s|$|["';|&])/.test(expanded)
@@ -133,13 +133,11 @@ export function denyShellCommand(
 	}
 	// ``cd ..`` has no slash, so pathTokens used to miss it — that let a Build
 	// clone land in the parent of the IDE workdir (virtuai-guardian incident).
-	if (/(?:^|[\s;|&])cd\s+\.\.(?:\s|$|[\/;|&])/.test(expanded)) {
+	if (/(?:^|[\s;|&])cd\s+\.\.(?:\s|$|[/;|&])/.test(expanded)) {
 		return `${OUTSIDE_WORKDIR}: ..`;
 	}
 	for (const token of pathTokens(expanded)) {
-		const absolute = token.startsWith("/")
-			? resolve(token)
-			: resolve(roots[0], token);
+		const absolute = token.startsWith("/") ? resolve(token) : resolve(roots[0], token);
 		if (isSensitivePath(absolute, roots[0])) return SENSITIVE_DENIED;
 		// Relative escapes (``../repo``, ``..``) must be refused the same as
 		// absolute ones — otherwise ``git clone url ../name`` bypasses the jail.
@@ -176,7 +174,7 @@ export async function applyHostCall(
 	if (call.kind === "glob") return glob(root, call.pattern || "");
 	const absolute = jailPath(root, call.path, roots.slice(1));
 	if (!absolute) {
-		const candidate = call.path && call.path.trim() ? call.path.trim() : ".";
+		const candidate = call.path?.trim() ? call.path.trim() : ".";
 		const resolved = resolve(root, candidate);
 		if (isSensitivePath(resolved, root)) return SENSITIVE_DENIED;
 		return `${OUTSIDE_WORKDIR} (${root})`;
@@ -253,7 +251,7 @@ function glob(root: string, pattern: string): string {
 function globToRegExp(pattern: string): RegExp {
 	let out = "^";
 	for (let i = 0; i < pattern.length; i++) {
-		const ch = pattern[i];
+		const ch = pattern[i] ?? "";
 		if (ch === "*" && pattern[i + 1] === "*") {
 			out += ".*";
 			i++;
@@ -273,7 +271,7 @@ function walk(root: string, visit: (absolute: string, rel: string) => boolean): 
 		const dir = stack.pop();
 		if (!dir) continue;
 		if (isSensitivePath(dir, root)) continue;
-		let entries;
+		let entries: Dirent[];
 		try {
 			entries = readdirSync(dir, { withFileTypes: true });
 		} catch {
@@ -326,10 +324,10 @@ function str(value: unknown): string | null {
 	return typeof value === "string" ? value : null;
 }
 
-function normalizeRoots(workdir: string, allowedRoots: string[]): string[] {
-	const out: string[] = [resolve(workdir)];
+function normalizeRoots(workdir: string, allowedRoots: string[]): [string, ...string[]] {
+	const out: [string, ...string[]] = [resolve(workdir)];
 	for (const raw of allowedRoots) {
-		if (!raw || !raw.trim()) continue;
+		if (!raw?.trim()) continue;
 		const abs = resolve(raw.trim());
 		if (isSensitivePath(abs)) continue;
 		if (!out.includes(abs)) out.push(abs);
@@ -350,11 +348,12 @@ function rootContaining(absolute: string, roots: string[]): string | null {
 function pathTokens(command: string): string[] {
 	const tokens: string[] = [];
 	const re =
-		/(?:^|[\s="'`;|&()])((?:\/(?:Users|home|private|Volumes|tmp|var|etc|opt)(?:\/[^\s"'`;|&()]*)?)|(?:\.\.(?:\/[^\s"'`;|&()]*)?)|(?:\.[\/][^\s"'`;|&()]+))/g;
-	let match: RegExpExecArray | null;
-	while ((match = re.exec(command))) {
+		/(?:^|[\s="'`;|&()])((?:\/(?:Users|home|private|Volumes|tmp|var|etc|opt)(?:\/[^\s"'`;|&()]*)?)|(?:\.\.(?:\/[^\s"'`;|&()]*)?)|(?:\.[/][^\s"'`;|&()]+))/g;
+	let match = re.exec(command);
+	while (match) {
 		const token = match[1];
 		if (token) tokens.push(token);
+		match = re.exec(command);
 	}
 	return tokens;
 }

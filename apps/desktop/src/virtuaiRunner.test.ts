@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { cliCandidates, externalRunnerPid, parseRunnerLine } from "./virtuaiRunner";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { cliCandidates, externalRunnerPid, parseRunnerLine } from "./virtuaiRunner";
 
 describe("virtuaiRunner protocol", () => {
 	test("reads the bridge protocol", () => {
@@ -40,7 +40,9 @@ describe("virtuaiRunner protocol", () => {
 			base: "npm install",
 			scopes: ["once", "conversation", "timed", "folder"],
 		});
-		expect(parseRunnerLine(`@@virtuai ${JSON.stringify({ type: "state", state: "not_paired" })}`)).toEqual({
+		expect(
+			parseRunnerLine(`@@virtuai ${JSON.stringify({ type: "state", state: "not_paired" })}`),
+		).toEqual({
 			type: "state",
 			state: "not_paired",
 		});

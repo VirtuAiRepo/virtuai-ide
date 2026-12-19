@@ -53,11 +53,11 @@ import {
 	usePromptImages,
 } from "@/chat/promptImages";
 import { SkillsButton } from "@/chat/SkillsButton";
-import { openVirtuaiSkills } from "@/desktop/openVirtuaiSkills";
 import { SkillsDialog } from "@/chat/SkillsDialog";
 import { useModelCatalog } from "@/chat/useModelCatalog";
 import { useModelPreferences } from "@/chat/useModelPreferences";
 import { useProjectTrustSummary } from "@/chat/useProjectTrustSummary";
+import { openVirtuaiSkills } from "@/desktop/openVirtuaiSkills";
 import {
 	applyTemplateSlotEdit,
 	beginTemplateSlotSession,

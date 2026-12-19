@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -37,26 +37,20 @@ test("isSensitivePath flags Photos, iCloud, and home folders", () => {
 	expect(isSensitivePath(join(home, "Downloads", "a.zip"))).toBe(true);
 	expect(isSensitivePath(join(home, "Library", "Preferences"))).toBe(true);
 	expect(
-		isSensitivePath(
-			join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "x"),
-		),
+		isSensitivePath(join(home, "Library", "Mobile Documents", "com~apple~CloudDocs", "x")),
 	).toBe(true);
-	expect(isSensitivePath(join(home, "Pictures", "Photos Library.photoslibrary"))).toBe(
-		true,
-	);
+	expect(isSensitivePath(join(home, "Pictures", "Photos Library.photoslibrary"))).toBe(true);
 	const project = mkdtempSync(join(tmpdir(), "proj-"));
 	expect(isSensitivePath(join(project, "Screenshot.png"), project)).toBe(false);
 });
 
 test("read/write/edit stay inside the workdir", async () => {
 	const root = mkdtempSync(join(tmpdir(), "disk-"));
-	expect(await applyHostCall({ kind: "write", path: "a.txt", content: "one" }, root)).toBe(
-		"wrote",
-	);
+	expect(await applyHostCall({ kind: "write", path: "a.txt", content: "one" }, root)).toBe("wrote");
 	expect(await applyHostCall({ kind: "read", path: "a.txt" }, root)).toBe("one");
-	expect(
-		await applyHostCall({ kind: "edit", path: "a.txt", old: "one", new: "two" }, root),
-	).toBe("edited");
+	expect(await applyHostCall({ kind: "edit", path: "a.txt", old: "one", new: "two" }, root)).toBe(
+		"edited",
+	);
 	expect(readFileSync(join(root, "a.txt"), "utf8")).toBe("two");
 	expect(await applyHostCall({ kind: "read", path: "../outside.txt" }, root)).toContain(
 		OUTSIDE_WORKDIR,

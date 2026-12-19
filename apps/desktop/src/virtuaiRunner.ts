@@ -4,9 +4,9 @@
  * Speaks the @@virtuai line protocol (cli desktop_bridge.py).
  */
 
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
 import type { Subprocess } from "bun";
 
 export const RUNNER_PREFIX = "@@virtuai ";
@@ -25,7 +25,9 @@ export type RunnerEvent =
 	  }
 	| { type: "approval_expired"; id: string };
 
-export type RunnerApprovalHandler = (event: Extract<RunnerEvent, { type: "approval_request" }>) => Promise<{
+export type RunnerApprovalHandler = (
+	event: Extract<RunnerEvent, { type: "approval_request" }>,
+) => Promise<{
 	approved: boolean;
 	scope?: string;
 }>;
@@ -51,7 +53,11 @@ export function parseRunnerLine(line: string): RunnerEvent | null {
 				...(typeof data.state === "string" ? { state: data.state } : {}),
 			};
 		}
-		if (kind === "approval_request" && typeof data.id === "string" && typeof data.command === "string") {
+		if (
+			kind === "approval_request" &&
+			typeof data.id === "string" &&
+			typeof data.command === "string"
+		) {
 			return {
 				type: "approval_request",
 				id: data.id,
@@ -107,7 +113,9 @@ export function findCli(bundledDir?: string | null): string | null {
 }
 
 /** Live pid from `~/.virtuai/run.lock`, if another runner already holds the machine. */
-export function externalRunnerPid(lockPath = join(homedir(), ".virtuai", "run.lock")): number | null {
+export function externalRunnerPid(
+	lockPath = join(homedir(), ".virtuai", "run.lock"),
+): number | null {
 	if (!existsSync(lockPath)) return null;
 	try {
 		const raw = readFileSync(lockPath, "utf8").trim();
@@ -188,7 +196,8 @@ export class VirtuaiRunner {
 		this.child = null;
 		if (child) {
 			try {
-				child.stdin?.end();
+				const stdin = child.stdin;
+				if (stdin && typeof stdin !== "number") stdin.end();
 			} catch {
 				/* already closed */
 			}
@@ -203,7 +212,8 @@ export class VirtuaiRunner {
 
 	answer(id: string, approved: boolean, scope?: string): void {
 		const child = this.child;
-		if (!child?.stdin || child.killed) return;
+		const stdin = child?.stdin;
+		if (!child || child.killed || !stdin || typeof stdin === "number") return;
 		const line: Record<string, unknown> = {
 			type: "approval_response",
 			id,
@@ -211,7 +221,7 @@ export class VirtuaiRunner {
 		};
 		if (scope) line.scope = scope;
 		try {
-			child.stdin.write(`${JSON.stringify(line)}\n`);
+			stdin.write(`${JSON.stringify(line)}\n`);
 		} catch (error) {
 			console.error("[virtuai-runner] could not write approval response", error);
 		}
@@ -254,12 +264,15 @@ export class VirtuaiRunner {
 
 			let child: Subprocess;
 			try {
-				child = this.spawnImpl([cli, "run", "--desktop", "--server", target.server, "--workdir", target.workdir], {
-					stdin: "pipe",
-					stdout: "pipe",
-					stderr: "inherit",
-					env,
-				});
+				child = this.spawnImpl(
+					[cli, "run", "--desktop", "--server", target.server, "--workdir", target.workdir],
+					{
+						stdin: "pipe",
+						stdout: "pipe",
+						stderr: "inherit",
+						env,
+					},
+				);
 			} catch (error) {
 				console.error("[virtuai-runner] could not start", cli, error);
 				this.emit({ type: "state", state: "missing_cli" });

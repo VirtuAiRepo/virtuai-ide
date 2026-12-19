@@ -1443,7 +1443,8 @@ const handlers: WsHandlers = {
 		const rows = await fetchVirtuaiConversationMessages(p.sessionId);
 		const agentId = virtuaiHistoryAccount()?.agentId ?? "";
 		bindFromHistorySession(p.ideSessionId, p.sessionId, agentId);
-		return { messages: messagesToTranscript(rows) };
+		// VirtuaiTranscriptMessage is a wire subset of AssistantMessage/UserMessage.
+		return { messages: messagesToTranscript(rows) as never };
 	},
 	"virtuai.conversation.delete": async (p) => {
 		const { deleteVirtuaiConversation } = await import("../agent/virtuaiHistory");

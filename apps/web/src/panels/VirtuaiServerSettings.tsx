@@ -19,7 +19,11 @@ function desktopBridge(): DesktopBridge | null {
 	return value as DesktopBridge;
 }
 
-function labelForOrigin(origin: string, channelDefault: string, t: ReturnType<typeof useT>): string {
+function labelForOrigin(
+	origin: string,
+	channelDefault: string,
+	t: ReturnType<typeof useT>,
+): string {
 	if (origin === "https://dev.imvirtuai.com") return t("settings.virtuaiServer.dev");
 	if (origin === "https://app.imvirtuai.com") return t("settings.virtuaiServer.prod");
 	if (origin.startsWith("http://127.0.0.1") || origin.startsWith("http://localhost")) {

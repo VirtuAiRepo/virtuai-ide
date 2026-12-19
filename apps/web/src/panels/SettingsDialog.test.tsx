@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { RiBrainLine } from "@remixicon/react";
-import { DEFAULT_MODEL_PROTOCOL_VERSION, LOCALES_PROTOCOL_VERSION, WORKSPACE_SETTLE_PROTOCOL_VERSION } from "@thinkrail/contracts";
+import {
+	DEFAULT_MODEL_PROTOCOL_VERSION,
+	LOCALES_PROTOCOL_VERSION,
+	WORKSPACE_SETTLE_PROTOCOL_VERSION,
+} from "@thinkrail/contracts";
 import { t } from "@thinkrail/locales/react";
 import { SettingsSection } from "@/store";
 import {
@@ -53,9 +57,7 @@ describe("settingsNavGroups", () => {
 		// Language still protocol-gates; Workspaces is VirtuAI-hidden entirely.
 		expect(ids(LOCALES_PROTOCOL_VERSION - 1, false)).not.toContain(SettingsSection.Language);
 		expect(ids(LOCALES_PROTOCOL_VERSION, false)).toContain(SettingsSection.Language);
-		expect(ids(WORKSPACE_SETTLE_PROTOCOL_VERSION, false)).not.toContain(
-			SettingsSection.Workspaces,
-		);
+		expect(ids(WORKSPACE_SETTLE_PROTOCOL_VERSION, false)).not.toContain(SettingsSection.Workspaces);
 	});
 
 	test("Updates is listed only with injected content", () => {
@@ -84,11 +86,11 @@ describe("settingsNavGroups", () => {
 	test("groups left without an available section disappear", () => {
 		const groups: SettingsNavGroup[] = [
 			{
-				label: "settings.nav.group.agent",
+				label: "settings.nav.group.system",
 				sections: [
 					{
 						id: SettingsSection.Models,
-						label: "settings.nav.models",
+						label: "settings.nav.updates",
 						icon: RiBrainLine,
 						requiresProtocolVersion: DEFAULT_MODEL_PROTOCOL_VERSION,
 					},
@@ -109,7 +111,7 @@ describe("settingsNavGroups", () => {
 			"settings.nav.group.interface",
 		]);
 		expect(filterSettingsNavGroups(groups, 1, true).map((g) => g.label)).toEqual([
-			"settings.nav.group.agent",
+			"settings.nav.group.system",
 			"settings.nav.group.interface",
 		]);
 		expect(settingsNavGroups(1, false).every((g) => g.sections.length > 0)).toBe(true);

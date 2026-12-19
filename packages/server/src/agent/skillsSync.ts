@@ -1,21 +1,22 @@
+import type { CompletionsFetch } from "./virtuaiTurn";
 /**
  * Pull VirtuAI skills into `{workdir}/.virtuai/skills/<name>/`.
  * Same contract as cli/src/virtuai_cli/skills_sync.py — VirtuAI is source of truth.
  */
 
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
-	rmSync,
 	renameSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { randomBytes } from "node:crypto";
+import { join } from "node:path";
 
 export const SKILLS_SYNC_SECONDS = 15 * 60;
 export const SKILL_MARK = ".virtuai-skill";
@@ -66,7 +67,7 @@ export async function syncSkills(
 	serverUrl: string,
 	cliToken: string,
 	workdir: string,
-	fetchImpl: typeof fetch = fetch,
+	fetchImpl: CompletionsFetch = fetch,
 ): Promise<Record<string, SkillSyncStatus>> {
 	const base = serverUrl.replace(/\/$/, "");
 	const headers = { Authorization: `Bearer ${cliToken}` };
@@ -128,7 +129,7 @@ export function startSkillsSyncLoop(input: {
 	cliToken: () => string | null | undefined;
 	workdir: () => string | null | undefined;
 	everyMs?: number;
-	fetchImpl?: typeof fetch;
+	fetchImpl?: CompletionsFetch;
 	onStatus?: (name: string, status: SkillSyncStatus) => void;
 }): () => void {
 	const every = input.everyMs ?? SKILLS_SYNC_SECONDS * 1000;
@@ -141,12 +142,7 @@ export function startSkillsSyncLoop(input: {
 		const workdir = input.workdir()?.trim();
 		if (token && workdir) {
 			try {
-				const result = await syncSkills(
-					input.serverUrl,
-					token,
-					workdir,
-					input.fetchImpl ?? fetch,
-				);
+				const result = await syncSkills(input.serverUrl, token, workdir, input.fetchImpl ?? fetch);
 				for (const [name, status] of Object.entries(result)) {
 					if (status !== "kept") input.onStatus?.(name, status);
 				}

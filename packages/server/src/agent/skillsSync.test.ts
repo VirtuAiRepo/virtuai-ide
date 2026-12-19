@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
 import { SKILL_MARK, skillsDir, syncSkills } from "./skillsSync";
+import type { CompletionsFetch } from "./virtuaiTurn";
 
 function makeSkillArchive(dir: string, body: string): Uint8Array {
 	writeFileSync(join(dir, "SKILL.md"), body);
@@ -31,17 +32,15 @@ test("syncSkills downloads new versions, keeps matching, and removes unmarked or
 		if (url.endsWith("/api/cli/skills")) {
 			return new Response(
 				JSON.stringify({
-					skills: [
-						{ id: "1", name: "demo", version: "v2", path: "/api/cli/skills/1" },
-					],
+					skills: [{ id: "1", name: "demo", version: "v2", path: "/api/cli/skills/1" }],
 				}),
 			);
 		}
 		if (url.endsWith("/api/cli/skills/1")) {
-			return new Response(archive);
+			return new Response(Buffer.from(archive));
 		}
 		return new Response("missing", { status: 404 });
-	}) as typeof fetch;
+	}) as CompletionsFetch;
 
 	const first = await syncSkills("https://virtuai.test", "cli-token", workdir, fetchImpl);
 	expect(first.demo).toBe("updated");
@@ -56,8 +55,7 @@ test("syncSkills downloads new versions, keeps matching, and removes unmarked or
 
 test("syncSkills does not put skills under workdir/skills", async () => {
 	const workdir = mkdtempSync(join(tmpdir(), "skills-path-"));
-	const fetchImpl = (async () =>
-		new Response(JSON.stringify({ skills: [] }))) as typeof fetch;
+	const fetchImpl = (async () => new Response(JSON.stringify({ skills: [] }))) as CompletionsFetch;
 	await syncSkills("https://virtuai.test", "cli-token", workdir, fetchImpl);
 	expect(skillsDir(workdir)).toBe(join(workdir, ".virtuai", "skills"));
 	expect(existsSync(join(workdir, "skills"))).toBe(false);

@@ -55,9 +55,7 @@ export const CenterGroupView = memo(function CenterGroupView({
 		vertical: size.height >= LAYOUT_LIMITS.minCenterHeight * 2,
 	};
 	const dockedChat = chatIsDocked(shared.document);
-	const shownTabs = dockedChat
-		? group.tabs.filter((tab) => tab.kind !== "chat")
-		: group.tabs;
+	const shownTabs = dockedChat ? group.tabs.filter((tab) => tab.kind !== "chat") : group.tabs;
 	const selected = shownTabs.find((tab) => tab.id === selectedId) ?? shownTabs[0];
 	const groupRemoval = removeLayoutGroup(t, shared.document, location);
 	const applySelect = (tabId: string, keep?: boolean) => {

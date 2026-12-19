@@ -80,6 +80,7 @@ import {
 	VIRTUAI_CLEAR_SESSION_SCRIPT,
 	VIRTUAI_SERVER_CHOICES,
 	type VirtuaiAgentChoice,
+	type VirtuaiAuthWindow,
 	type VirtuaiLlmChoice,
 	type VirtuaiWorkspaceChoice,
 	virtuaiAdminUrl,
@@ -482,12 +483,14 @@ async function start(): Promise<void> {
 	if (virtuaiServer && !neutral && process.env.THINKRAIL_DESKTOP_HIDDEN !== "1") {
 		await waitForVirtuaiLogin({
 			server: virtuaiServer,
-			createWindow: (url) => {
+			createWindow: (url): VirtuaiAuthWindow => {
 				const window = new BrowserWindow({
 					title: "VirtuAI",
 					url,
 					frame: { x: 120, y: 80, width: 1100, height: 760 },
 				});
+				// Assign before wrapping so sessionWindow stays BrowserWindow | null
+				// (contextual VirtuaiAuthWindow typing would collapse later .webview to never).
 				sessionWindow = window;
 				window.webview.on("dom-ready", () => injectChatBridge());
 				onWebview(window.webview.id, (detail) => {
@@ -585,7 +588,11 @@ async function start(): Promise<void> {
 				] as const) {
 					Electrobun.events.on(name, rememberChatUrl);
 				}
-				return window;
+				return {
+					webview: window.webview,
+					hide: () => window.hide(),
+					close: () => window.close(),
+				};
 			},
 			subscribe: (webviewId, listener) => {
 				const names = [`did-navigate-in-page-${webviewId}`, `host-message-${webviewId}`];
@@ -597,7 +604,7 @@ async function start(): Promise<void> {
 			},
 		});
 		sessionHeld = true;
-		const loginWindow = sessionWindow;
+		const loginWindow = sessionWindow as BrowserWindow | null;
 		if (loginWindow) {
 			const credentials = await readVirtuaiCredentialsFromWebview({
 				webview: loginWindow.webview,
