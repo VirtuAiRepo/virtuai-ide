@@ -88,7 +88,7 @@ function userText(row: Extract<ChatRow, { kind: "user" }>): string {
 function userAttachmentCount(row: Extract<ChatRow, { kind: "user" }>): number {
 	return typeof row.message.content === "string"
 		? 0
-		: row.message.content.filter((block) => block.type === "image").length;
+		: row.message.content.filter((block) => block.type === "image" || block.type === "file").length;
 }
 
 function collectStrings(value: unknown, result: string[], seen: Set<unknown>): void {

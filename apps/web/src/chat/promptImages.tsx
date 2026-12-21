@@ -1,5 +1,5 @@
 import { RiCloseLine as X } from "@remixicon/react";
-import { REQUEST_IMAGE_BASE64_BUDGET } from "@thinkrail/contracts";
+import { type ChatFileContent, REQUEST_IMAGE_BASE64_BUDGET } from "@thinkrail/contracts";
 import { t as translate, useT } from "@thinkrail/locales/react";
 import { IconButton } from "@thinkrail/ui/button";
 import { cn } from "@thinkrail/ui/utils";
@@ -11,13 +11,17 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { classifyAttachFile, fileToBase64, validateAttachBatch } from "./completionsAttach";
 import { FileChip } from "./FileChip";
 import { type AttachedImage, fileToAttachedImage } from "./imageAttachment";
-import type { ChatAttachment } from "./types";
+import type { ChatAttachment, ChatAttachmentContent } from "./types";
 
-export interface PromptImage extends AttachedImage {
+export interface PromptImage {
 	id: string;
 	name: string;
+	content: ChatAttachmentContent;
+	width?: number;
+	height?: number;
 }
 
 export interface PromptImageError {
@@ -43,6 +47,7 @@ export interface PromptImagesController {
 export function imagePasteDropHandlers(controller: Pick<PromptImagesController, "addFiles">): {
 	onPaste: (e: ClipboardEvent<HTMLElement>) => void;
 	onDrop: (e: DragEvent<HTMLElement>) => void;
+	onDragOver: (e: DragEvent<HTMLElement>) => void;
 } {
 	return {
 		onPaste: (e) => {
@@ -56,6 +61,9 @@ export function imagePasteDropHandlers(controller: Pick<PromptImagesController, 
 			if (files.length === 0) return;
 			e.preventDefault();
 			controller.addFiles(files);
+		},
+		onDragOver: (e) => {
+			if ([...e.dataTransfer.types].includes("Files")) e.preventDefault();
 		},
 	};
 }
@@ -75,42 +83,96 @@ export function usePromptImages(): PromptImagesController {
 
 	const addFiles = useCallback(
 		(files: File[]) => {
-			const picked = files.filter((f) => f.type.startsWith("image/"));
-			if (picked.length === 0) return;
+			if (files.length === 0) return;
+			const batch = validateAttachBatch(imagesRef.current, files);
+			if (!batch.ok) {
+				setErrors((prev) => [
+					...prev,
+					{
+						id: crypto.randomUUID(),
+						name: files[0]?.name || translate("chat.promptImages.fallbackName"),
+						reason: translate("chat.promptImages.tooManyFiles"),
+					},
+				]);
+				return;
+			}
 			const startedGeneration = generation.current;
-			setPending((n) => n + picked.length);
+			setPending((n) => n + files.length);
 			const decode = async () => {
-				const settled = await Promise.allSettled(picked.map(fileToAttachedImage));
 				if (startedGeneration !== generation.current) return;
 				let used = imagesRef.current.reduce((sum, p) => sum + p.content.data.length, 0);
 				const additions: PromptImage[] = [];
 				const nextErrors: PromptImageError[] = [];
-				settled.forEach((result, i) => {
-					const name = picked[i]?.name || translate("chat.promptImages.fallbackName");
-					if (result.status !== "fulfilled" || result.value === null) {
+				for (const file of files) {
+					const name = file.name || translate("chat.promptImages.fallbackName");
+					const classified = classifyAttachFile(file);
+					if (!classified.ok) {
 						nextErrors.push({
 							id: crypto.randomUUID(),
 							name,
-							reason: translate("chat.promptImages.unsupported"),
+							reason:
+								classified.reason === "tooLarge"
+									? translate("chat.promptImages.fileTooLarge")
+									: translate("chat.promptImages.unsupportedFile"),
 						});
-						return;
+						continue;
 					}
-					const size = result.value.content.data.length;
-					if (used + size > REQUEST_IMAGE_BASE64_BUDGET) {
+					if (classified.kind === "image") {
+						let attached: AttachedImage | null = null;
+						try {
+							attached = await fileToAttachedImage(file);
+						} catch {
+							attached = null;
+						}
+						if (startedGeneration !== generation.current) return;
+						if (attached === null) {
+							nextErrors.push({
+								id: crypto.randomUUID(),
+								name,
+								reason: translate("chat.promptImages.unsupported"),
+							});
+							continue;
+						}
+						const size = attached.content.data.length;
+						if (used + size > REQUEST_IMAGE_BASE64_BUDGET) {
+							nextErrors.push({
+								id: crypto.randomUUID(),
+								name,
+								reason: translate("chat.promptImages.limitReached"),
+							});
+							continue;
+						}
+						used += size;
+						additions.push({ id: crypto.randomUUID(), name, ...attached });
+						continue;
+					}
+					let data = "";
+					try {
+						data = await fileToBase64(file);
+					} catch {
+						data = "";
+					}
+					if (startedGeneration !== generation.current) return;
+					if (!data) {
 						nextErrors.push({
 							id: crypto.randomUUID(),
 							name,
-							reason: translate("chat.promptImages.limitReached"),
+							reason: translate("chat.promptImages.unsupportedFile"),
 						});
-						return;
+						continue;
 					}
-					used += size;
-					additions.push({ id: crypto.randomUUID(), name, ...result.value });
-				});
+					const content: ChatFileContent = {
+						type: "file",
+						filename: name,
+						mimeType: classified.mimeType,
+						data,
+					};
+					additions.push({ id: crypto.randomUUID(), name, content });
+				}
 				if (additions.length > 0) commit([...imagesRef.current, ...additions]);
 				if (nextErrors.length > 0) setErrors((prev) => [...prev, ...nextErrors]);
 			};
-			void decode().finally(() => setPending((n) => n - picked.length));
+			void decode().finally(() => setPending((n) => n - files.length));
 		},
 		[commit],
 	);
@@ -195,7 +257,7 @@ export function PromptImageChips({
 			{images.map((img) => (
 				<FileChip
 					key={img.id}
-					data-testid="composer-image"
+					data-testid={img.content.type === "file" ? "composer-file" : "composer-image"}
 					data-width={img.width}
 					data-height={img.height}
 					data-mime={img.content.mimeType}
@@ -206,7 +268,11 @@ export function PromptImageChips({
 						<IconButton
 							icon={X}
 							size="s"
-							label={t("chat.promptImages.remove")}
+							label={
+								img.content.type === "file"
+									? t("chat.promptImages.removeAttachment")
+									: t("chat.promptImages.remove")
+							}
 							onClick={() => removeImage(img.id)}
 						/>
 					}

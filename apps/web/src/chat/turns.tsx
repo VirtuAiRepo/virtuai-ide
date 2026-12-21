@@ -14,10 +14,10 @@ import {
 	RiToolsLine as Wrench,
 } from "@remixicon/react";
 import type {
+	ChatFileContent,
 	GitDiffScope,
 	ImageContent,
 	ReviewFixDetails,
-	UserMessage,
 } from "@thinkrail/contracts";
 import type { ToolRenderProps } from "@thinkrail/extension-api/web";
 import { useT } from "@thinkrail/locales/react";
@@ -49,7 +49,7 @@ import { formatElapsed, formatTokens } from "./SessionStatsBar";
 import { ToolCard } from "./ToolCard";
 import { ToolRendererBody } from "./ToolRendererBody";
 import { getToolChrome, getToolSummary } from "./toolRegistry";
-import type { CompactionState } from "./types";
+import type { ChatUserContent, ChatUserMessage, CompactionState } from "./types";
 
 function ChatTurnViewImpl({
 	row,
@@ -188,16 +188,20 @@ function ChatTurnViewImpl({
  */
 export const ChatTurnView = memo(ChatTurnViewImpl);
 
-function userAttachments(content: UserMessage["content"], names?: string[]) {
+function userAttachments(content: ChatUserContent, names?: string[]) {
 	if (typeof content === "string") return [];
 	const seen = new Map<string, number>();
 	return content
-		.filter((c) => c.type === "image")
-		.map((img, i) => {
-			const tail = img.data.slice(-24);
+		.filter((c): c is ImageContent | ChatFileContent => c.type === "image" || c.type === "file")
+		.map((item, i) => {
+			const tail = item.data.slice(-24);
 			const n = seen.get(tail) ?? 0;
 			seen.set(tail, n + 1);
-			return { key: `${tail}-${n}`, label: names?.[i] ?? img.mimeType, img };
+			return {
+				key: `${tail}-${n}`,
+				label: names?.[i] ?? (item.type === "file" ? item.filename : item.mimeType),
+				item,
+			};
 		});
 }
 
@@ -213,35 +217,38 @@ const USER_BUBBLE = cn("max-w-[85%]", USER_BUBBLE_BASE);
 const USER_SIDE_UNBOUNDED_CLAMP =
 	"[[data-line-width-bounded=false]_&]:max-w-[calc(100cqw-2*var(--chat-gutter))]";
 
-function AttachmentChip({ label, img }: { label: string; img: ImageContent }) {
+function AttachmentChip({ label, item }: { label: string; item: ImageContent | ChatFileContent }) {
 	const t = useT();
 	const [open, setOpen] = useState(false);
+	const previewable = item.type === "image";
 	return (
 		<>
 			<FileChip
 				data-testid="chat-attachment-chip"
 				title={label}
 				aria-label={t("chat.turn.viewAttachment", { label })}
-				onClick={() => setOpen(true)}
+				{...(previewable ? { onClick: () => setOpen(true) } : {})}
 				label={label}
 			/>
-			<Dialog open={open} onOpenChange={setOpen}>
-				<DialogContent
-					data-testid="chat-attachment-dialog"
-					className="flex max-h-[90vh] w-auto max-w-[95vw] flex-col gap-8"
-				>
-					<DialogHeader>
-						<DialogTitle>{label}</DialogTitle>
-					</DialogHeader>
-					<div className="min-h-0 flex-1 overflow-auto">
-						<img
-							src={`data:${img.mimeType};base64,${img.data}`}
-							alt=""
-							className="max-h-[80vh] max-w-full rounded-sm"
-						/>
-					</div>
-				</DialogContent>
-			</Dialog>
+			{previewable ? (
+				<Dialog open={open} onOpenChange={setOpen}>
+					<DialogContent
+						data-testid="chat-attachment-dialog"
+						className="flex max-h-[90vh] w-auto max-w-[95vw] flex-col gap-8"
+					>
+						<DialogHeader>
+							<DialogTitle>{label}</DialogTitle>
+						</DialogHeader>
+						<div className="min-h-0 flex-1 overflow-auto">
+							<img
+								src={`data:${item.mimeType};base64,${item.data}`}
+								alt=""
+								className="max-h-[80vh] max-w-full rounded-sm"
+							/>
+						</div>
+					</DialogContent>
+				</Dialog>
+			) : null}
 		</>
 	);
 }
@@ -286,7 +293,7 @@ function UserTurn({
 	agentResponded,
 }: {
 	id: string;
-	message: UserMessage;
+	message: ChatUserMessage;
 	attachmentNames?: string[] | undefined;
 	agentResponded: boolean;
 }) {
@@ -324,8 +331,8 @@ function UserTurn({
 				<div className={USER_BUBBLE}>
 					{attachments.length > 0 ? (
 						<div className="flex flex-wrap gap-4 pb-4" data-testid="chat-message-images">
-							{attachments.map(({ key, label, img }) => (
-								<AttachmentChip key={key} label={label} img={img} />
+							{attachments.map(({ key, label, item }) => (
+								<AttachmentChip key={key} label={label} item={item} />
 							))}
 						</div>
 					) : null}
@@ -366,8 +373,8 @@ function PlainUserTurn({
 				<div className={cn(USER_BUBBLE_BASE, "pr-24")}>
 					{attachments.length > 0 ? (
 						<div className="flex flex-wrap gap-4 pb-4" data-testid="chat-message-images">
-							{attachments.map(({ key, label, img }) => (
-								<AttachmentChip key={key} label={label} img={img} />
+							{attachments.map(({ key, label, item }) => (
+								<AttachmentChip key={key} label={label} item={item} />
 							))}
 						</div>
 					) : null}

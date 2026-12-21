@@ -1,4 +1,5 @@
 import {
+	RiAddLine as Add,
 	RiArrowUpLine as ArrowUp,
 	RiArrowDownSLine as ChevronDown,
 	RiCornerDownLeftLine as EnterKey,
@@ -44,6 +45,7 @@ import {
 	usePendingSelection,
 	useSlashCommandCompletion,
 } from "@/prompt";
+import { COMPLETIONS_ACCEPT_ATTR } from "./completionsAttach";
 import { FileChip } from "./FileChip";
 import type { ModelSelection } from "./ModelEffortPicker";
 import { imagePasteDropHandlers, PromptImageChips, usePromptImages } from "./promptImages";
@@ -214,6 +216,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 	const [caret, setCaret] = useState(0);
 	const attachedImages = usePromptImages();
 	const { images } = attachedImages;
+	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [submitError, setSubmitError] = useState<string | null>(null);
 	const pendingImages = attachedImages.pending;
 	useEffect(() => {
@@ -465,7 +468,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 		}
 	};
 
-	const { onPaste, onDrop } = imagePasteDropHandlers(attachedImages);
+	const { onPaste, onDrop, onDragOver } = imagePasteDropHandlers(attachedImages);
 
 	return (
 		<div
@@ -612,6 +615,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 							onKeyDown={onKeyDown}
 							onPaste={onPaste}
 							onDrop={onDrop}
+							onDragOver={onDragOver}
 							rows={1}
 							placeholder={
 								isStreaming
@@ -651,6 +655,25 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 						<VirtuaiModelPicker />
 					</div>
 					<div className="col-start-3 row-start-2 flex shrink-0 items-center gap-4 self-end">
+						<input
+							ref={fileInputRef}
+							type="file"
+							multiple
+							accept={COMPLETIONS_ACCEPT_ATTR}
+							className="hidden"
+							data-testid="composer-file-input"
+							onChange={(event) => {
+								const files = [...(event.target.files ?? [])];
+								event.target.value = "";
+								if (files.length > 0) attachedImages.addFiles(files);
+							}}
+						/>
+						<IconButton
+							icon={Add}
+							data-testid="composer-attach"
+							label={t("chat.composer.attachFiles")}
+							onClick={() => fileInputRef.current?.click()}
+						/>
 						<IconButton
 							icon={History}
 							data-testid="history-open"

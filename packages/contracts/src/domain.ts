@@ -1879,6 +1879,51 @@ export const ACCEPTED_IMAGE_TYPES: readonly string[] = [
 
 export const REQUEST_IMAGE_BASE64_BUDGET = 24 * 1024 * 1024;
 
+/** Completions / web-chat attachment limits (same MIME set as workspace web chat). */
+export const COMPLETIONS_MAX_FILES = 3;
+export const COMPLETIONS_MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const COMPLETIONS_ACCEPT_ATTR =
+	".jpg,.jpeg,.png,.gif,.webp,.pdf,.txt,.csv,.md,.docx,.xlsx,.pptx";
+
+export const COMPLETIONS_IMAGE_MIME_TYPES: readonly string[] = [
+	"image/jpeg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+];
+
+export const COMPLETIONS_FILE_MIME_TYPES: readonly string[] = [
+	"application/pdf",
+	"text/plain",
+	"text/csv",
+	"text/markdown",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+];
+
+export const COMPLETIONS_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".png": "image/png",
+	".gif": "image/gif",
+	".webp": "image/webp",
+	".pdf": "application/pdf",
+	".txt": "text/plain",
+	".csv": "text/csv",
+	".md": "text/markdown",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+
+export interface ChatFileContent {
+	type: "file";
+	filename: string;
+	mimeType: string;
+	data: string;
+}
+
 export function isRetriedAttempt(
 	messages: readonly { role: string; stopReason?: string }[],
 	index: number,

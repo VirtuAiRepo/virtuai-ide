@@ -7,7 +7,6 @@ import {
 	type ReviewFixDetails,
 	type SubagentCompletionDetails,
 	type TurnChangeSet,
-	type UserMessage,
 } from "@thinkrail/contracts";
 import { strArg } from "@thinkrail/extension-api/web";
 import { projectRelativePath } from "../lib";
@@ -15,7 +14,13 @@ import type { AssistantFailure } from "./assistantFailure";
 import type { ChatMessageOrder } from "./chatPreferences";
 import { pulledResult, resultKey } from "./pulledResults";
 import { resolveProminence } from "./toolRegistry";
-import type { ChatTurn, CompactionState, FailureRecovery, ToolResultState } from "./types";
+import type {
+	ChatTurn,
+	ChatUserMessage,
+	CompactionState,
+	FailureRecovery,
+	ToolResultState,
+} from "./types";
 
 // User-message collapse threshold (PlainUserTurn); also read by row height estimation.
 export const LARGE_USER_MESSAGE = 500;
@@ -42,7 +47,7 @@ export interface ThinkingStep {
 export type ActivityStep = RoutineToolStep | ThinkingStep;
 
 export type ChatRow =
-	| { kind: "user"; id: string; message: UserMessage; attachmentNames?: string[] }
+	| { kind: "user"; id: string; message: ChatUserMessage; attachmentNames?: string[] }
 	| { kind: "system"; id: string; text?: string }
 	| {
 			kind: "error";

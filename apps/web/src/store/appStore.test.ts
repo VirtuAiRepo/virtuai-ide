@@ -427,7 +427,7 @@ test("a matching user echo adopts the host clock while retaining optimistic iden
 		timestamp: 1_000,
 	};
 	store.handlePiEvent({ type: "message_start", message }, "clock");
-	expect(rt("clock").turns).toEqual([{ ...optimistic, message }]);
+	expect(rt("clock").turns).toEqual([{ ...optimistic, message: optimistic.message }]);
 	expect(rt("clock").turns[0]).toMatchObject({ attachmentNames: ["screen.png"] });
 });
 

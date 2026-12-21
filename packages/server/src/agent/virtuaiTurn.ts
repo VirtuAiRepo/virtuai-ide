@@ -1,4 +1,10 @@
-import type { PiEvent } from "@thinkrail/contracts";
+import type { ChatFileContent, ImageContent, PiEvent } from "@thinkrail/contracts";
+import {
+	buildCompletionsUserContent,
+	completionsFailureText,
+	rewriteCompletionsUserMediaToRefs,
+	validateCompletionsTurnMedia,
+} from "./completionsMedia";
 import { applyHostCall, type HostAsk, type HostCall, hostCallFromTool } from "./hostDisk";
 import { applyTodoHostCall, isTodoHostTool } from "./hostTodos";
 import { completionsSessionId } from "./planSession";
@@ -181,6 +187,8 @@ export interface RunVirtuaiTurnOptions {
 	workdir?: string | null;
 	ask?: HostAsk | null;
 	apply?: (call: HostCall, workdir: string, ask: HostAsk | null) => Promise<string> | string;
+	images?: ImageContent[];
+	files?: ChatFileContent[];
 }
 
 export async function runVirtuaiTurn(
@@ -194,6 +202,7 @@ export async function runVirtuaiTurn(
 	const ask = options.ask ?? null;
 	const apply = options.apply ?? applyHostCall;
 	const workdir = options.workdir?.trim() || null;
+	const media = { images: options.images, files: options.files };
 
 	const settleError = (errorMessage: string) => {
 		emit({ type: "agent_start" } as PiEvent);
@@ -227,6 +236,12 @@ export async function runVirtuaiTurn(
 		return;
 	}
 	let account: VirtuaiAccount = { ...initial, agentId: resolvedId };
+
+	const mediaError = validateCompletionsTurnMedia(media);
+	if (mediaError) {
+		settleError(mediaError);
+		return;
+	}
 
 	const controller = new AbortController();
 	inflight.set(sessionId, controller);
@@ -264,6 +279,7 @@ export async function runVirtuaiTurn(
 		} as unknown as PiEvent);
 	};
 
+	const userContent = buildCompletionsUserContent(text, media);
 	const messages: Array<Record<string, unknown>> = [
 		{
 			role: "system",
@@ -276,7 +292,7 @@ export async function runVirtuaiTurn(
 				"To remove a file, call delete with its path — do not narrate instead of calling tools. " +
 				"Keep replies short after tools succeed. Do not invent absolute paths outside the working directory.",
 		},
-		{ role: "user", content: text },
+		{ role: "user", content: userContent },
 	];
 
 	let healedUnknownAgent = false;
@@ -344,6 +360,7 @@ export async function runVirtuaiTurn(
 					throw error;
 				}
 			}
+			rewriteCompletionsUserMediaToRefs(messages);
 			if (finish !== "tool_calls" || calls.length === 0) {
 				pendingServerTools = [];
 				// Soft-stop (#437): compact the hop-local transcript once, then one
@@ -807,11 +824,12 @@ function applyCompletionLine(line: string, handlers: CompletionHandlers): void {
 async function failureText(response: Response): Promise<string> {
 	let detail = "";
 	try {
-		detail = (await response.text()).slice(0, 180);
+		detail = (await response.text()).slice(0, 2000);
 	} catch {
 		detail = "";
 	}
 	if (response.status === 401) return VIRTUAI_AUTH_EXPIRED_MESSAGE;
-	if (detail && !detail.startsWith("<")) return detail;
+	const parsed = completionsFailureText(response.status, detail);
+	if (parsed) return parsed;
 	return `VirtuAI answered HTTP ${response.status}`;
 }

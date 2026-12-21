@@ -22,6 +22,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type {
 	AgentSettlement,
+	ChatFileContent,
 	ImageContent,
 	Model,
 	PiEvent,
@@ -2336,7 +2337,12 @@ async function steerEntry(
 	if (entry.toolResponseWaiters.supersede()) publishEntryState(entry);
 }
 
-async function promptOnVirtuai(sessionId: string, text: string): Promise<boolean> {
+async function promptOnVirtuai(
+	sessionId: string,
+	text: string,
+	images?: ImageContent[],
+	files?: ChatFileContent[],
+): Promise<boolean> {
 	if (!virtuaiOwnsChat()) return false;
 	const entry = mustGetEntry(sessionId);
 	let workdir: string | null = null;
@@ -2355,16 +2361,26 @@ async function promptOnVirtuai(sessionId: string, text: string): Promise<boolean
 	await runVirtuaiTurn(sessionId, text, (event) => publish({ sessionId, event }), {
 		workdir,
 		ask: () => true,
+		...(images && images.length > 0 ? { images } : {}),
+		...(files && files.length > 0 ? { files } : {}),
 	});
 	return true;
+}
+
+function rejectPiFileAttachments(files: ChatFileContent[] | undefined): void {
+	if (files && files.length > 0) {
+		throw new Error("File attachments are only supported when chatting with VirtuAI.");
+	}
 }
 
 export async function promptSession(
 	sessionId: string,
 	text: string,
 	images?: ImageContent[],
+	files?: ChatFileContent[],
 ): Promise<void> {
-	if (await promptOnVirtuai(sessionId, text)) return;
+	if (await promptOnVirtuai(sessionId, text, images, files)) return;
+	rejectPiFileAttachments(files);
 	const entry = mustGetEntry(sessionId);
 	admitRun(entry);
 	if (entry.session.isStreaming) {
@@ -2392,8 +2408,10 @@ export async function steerSession(
 	sessionId: string,
 	text: string,
 	images?: ImageContent[],
+	files?: ChatFileContent[],
 ): Promise<void> {
-	if (await promptOnVirtuai(sessionId, text)) return;
+	if (await promptOnVirtuai(sessionId, text, images, files)) return;
+	rejectPiFileAttachments(files);
 	const entry = mustGetEntry(sessionId);
 	admitRun(entry);
 	await steerEntry(entry, text, images);
@@ -2403,8 +2421,10 @@ export async function followUpSession(
 	sessionId: string,
 	text: string,
 	images?: ImageContent[],
+	files?: ChatFileContent[],
 ): Promise<void> {
-	if (await promptOnVirtuai(sessionId, text)) return;
+	if (await promptOnVirtuai(sessionId, text, images, files)) return;
+	rejectPiFileAttachments(files);
 	await followUpEntry(mustGetEntry(sessionId), text, images, true);
 }
 

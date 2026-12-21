@@ -3,6 +3,8 @@ import {
 	ACCEPTED_IMAGE_TYPES,
 	base64EncodedLength,
 	CODE_FONT_SIZE,
+	COMPLETIONS_MAX_FILE_BYTES,
+	COMPLETIONS_MAX_FILES,
 	clampToCodePoints,
 	compareResourceHistory,
 	DEFAULT_CONFIG,
@@ -202,6 +204,11 @@ describe("image payload ceiling", () => {
 			"image/png",
 			"image/webp",
 		]);
+	});
+
+	test("Completions attachments reuse the web-chat 3 file / 10 MB limits", () => {
+		expect(COMPLETIONS_MAX_FILES).toBe(3);
+		expect(COMPLETIONS_MAX_FILE_BYTES).toBe(10 * 1024 * 1024);
 	});
 });
 

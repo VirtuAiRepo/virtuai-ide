@@ -38,6 +38,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@thinkrail/ui/popover";
 import { Textarea } from "@thinkrail/ui/textarea";
 import { cn } from "@thinkrail/ui/utils";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { splitChatAttachments } from "@/chat/completionsAttach";
 import { type DefaultPairOption, ModelEffortPicker } from "@/chat/ModelEffortPicker";
 import {
 	deriveProjectTrustNotice,
@@ -419,11 +420,13 @@ export function NewWorkspaceDialog({
 				text,
 				attachments.length > 0 ? attachments : undefined,
 			);
+			const { images, files } = splitChatAttachments(attachments);
 			getTransport()
 				.request("session.prompt", {
 					sessionId: session.sessionId,
 					text,
-					...(attachments.length > 0 ? { images: attachments.map((a) => a.content) } : {}),
+					...(images.length > 0 ? { images } : {}),
+					...(files.length > 0 ? { files } : {}),
 				})
 				.catch((err) => store.appendErrorTurn(session.sessionId, errorText(err)));
 		};

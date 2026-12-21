@@ -697,9 +697,16 @@ export function reduceSessionEvent(rt: SessionRuntime, event: PiEvent): SessionR
 						optimisticText === text ||
 						(invocation && matchesSkillInvocationCommand(optimisticText, invocation))
 					) {
+						const incomingHasMedia =
+							Array.isArray(message.content) &&
+							message.content.some((block) => block.type === "image");
+						const kept =
+							!incomingHasMedia && last.attachmentNames && last.attachmentNames.length > 0
+								? last.message
+								: message;
 						return {
 							...rt,
-							turns: [...rt.turns.slice(0, -1), { ...last, message }],
+							turns: [...rt.turns.slice(0, -1), { ...last, message: kept }],
 						};
 					}
 				}

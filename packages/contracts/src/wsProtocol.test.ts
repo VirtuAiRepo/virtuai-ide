@@ -50,6 +50,7 @@ import {
 	REVIEW_ACTIONS_PROTOCOL_VERSION,
 	REVIEW_RICH_ANCHORS_PROTOCOL_VERSION,
 	readToolResponseMessage,
+	SESSION_FILES_PROTOCOL_VERSION,
 	SESSION_RENAME_PROTOCOL_VERSION,
 	SESSION_STATE_PROTOCOL_VERSION,
 	SESSION_TITLE_MAX_LENGTH,
@@ -553,6 +554,11 @@ test("provider warnings are pinned to v99", () => {
 	expect(PROVIDER_WARNINGS_PROTOCOL_VERSION).toBe(99);
 	expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(PROVIDER_WARNINGS_PROTOCOL_VERSION);
 	expect(WS_METHODS.providerDisableWarning).toBe("provider.disableWarning");
+});
+
+test("session file attachments are pinned to v105", () => {
+	expect(SESSION_FILES_PROTOCOL_VERSION).toBe(105);
+	expect(PROTOCOL_VERSION).toBeGreaterThanOrEqual(SESSION_FILES_PROTOCOL_VERSION);
 });
 
 test("custom endpoints are pinned to v101 and own only custom-* providers", () => {
