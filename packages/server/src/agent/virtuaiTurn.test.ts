@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PiEvent } from "@thinkrail/contracts";
+import type { ImageContent, PiEvent } from "@thinkrail/contracts";
 import { TodoStore } from "pi-todos/core";
 import { jailPath } from "./hostDisk";
 import { listPlanItemsForTest } from "./hostTodos";
@@ -599,6 +600,179 @@ test("todo_write from Completions writes the IDE plan file and keeps user items"
 	expect(items.some((todo) => todo.title === "User seed" && todo.origin === "user")).toBe(true);
 	expect(items.some((todo) => todo.title === "From agent")).toBe(true);
 	expect(events.at(-1)).toEqual({ type: "agent_settled", terminal: null });
+});
+
+const PNG_1X1 =
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+function pngImage(): ImageContent {
+	return { type: "image", mimeType: "image/png", data: PNG_1X1 };
+}
+
+function attRefForBase64(data: string): string {
+	return `att_${createHash("sha256").update(Buffer.from(data, "base64")).digest("hex")}`;
+}
+
+function toolCallChunks(id: string, name: string, args: Record<string, unknown>): string[] {
+	return [
+		`data: ${JSON.stringify({
+			choices: [
+				{
+					delta: {
+						tool_calls: [
+							{
+								index: 0,
+								id,
+								function: { name, arguments: JSON.stringify(args) },
+							},
+						],
+					},
+					finish_reason: "tool_calls",
+				},
+			],
+		})}\n`,
+		"data: [DONE]\n",
+	];
+}
+
+test("text-only Completions user content stays a string", async () => {
+	const captured = { content: null as unknown };
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? "{}")) as {
+			messages: Array<{ role: string; content?: unknown }>;
+		};
+		captured.content = body.messages.find((message) => message.role === "user")?.content;
+		return stream(completionChunks("ok"));
+	});
+	await runVirtuaiTurn("local-text-only", "hello", () => {}, {
+		env,
+		fetchImpl,
+		workdir: mkdtempSync(join(tmpdir(), "virtuai-text-only-")),
+	});
+	expect(captured.content).toBe("hello");
+});
+
+test("composer images reach the Completions body as image_url data URLs", async () => {
+	const captured = { content: null as unknown };
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? "{}")) as {
+			messages: Array<{ role: string; content?: unknown }>;
+		};
+		captured.content = body.messages.find((message) => message.role === "user")?.content;
+		return stream(completionChunks("saw it"));
+	});
+	await runVirtuaiTurn("local-image", "what is this?", () => {}, {
+		env,
+		fetchImpl,
+		workdir: mkdtempSync(join(tmpdir(), "virtuai-image-")),
+		images: [pngImage()],
+	});
+	expect(Array.isArray(captured.content)).toBe(true);
+	const parts = captured.content as Array<Record<string, unknown>>;
+	expect(parts[0]).toEqual({ type: "text", text: "what is this?" });
+	expect(parts[1]).toEqual({
+		type: "image_url",
+		image_url: { url: `data:image/png;base64,${PNG_1X1}` },
+	});
+});
+
+test("composer files reach the Completions body as file data URLs", async () => {
+	const pdf = Buffer.from("%PDF-1.4 test").toString("base64");
+	const captured = { content: null as unknown };
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? "{}")) as {
+			messages: Array<{ role: string; content?: unknown }>;
+		};
+		captured.content = body.messages.find((message) => message.role === "user")?.content;
+		return stream(completionChunks("read pdf"));
+	});
+	await runVirtuaiTurn("local-pdf", "summarize", () => {}, {
+		env,
+		fetchImpl,
+		workdir: mkdtempSync(join(tmpdir(), "virtuai-pdf-")),
+		files: [{ type: "file", filename: "notes.pdf", mimeType: "application/pdf", data: pdf }],
+	});
+	expect(Array.isArray(captured.content)).toBe(true);
+	const parts = captured.content as Array<Record<string, unknown>>;
+	expect(parts).toContainEqual({
+		type: "file",
+		file: { filename: "notes.pdf", file_data: `data:application/pdf;base64,${pdf}` },
+	});
+});
+
+test("tool hops rewrite attached media to att_ refs and do not resend base64", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-hop-media-"));
+	writeFileSync(join(workdir, "note.txt"), "hello-file");
+	const bodies: Array<{ messages: Array<{ role: string; content?: unknown }> }> = [];
+	let round = 0;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		round += 1;
+		const body = JSON.parse(String(init?.body ?? "{}")) as (typeof bodies)[number];
+		bodies.push(body);
+		if (round === 1) return stream(toolCallChunks("call-media", "read", { path: "note.txt" }));
+		return stream(completionChunks("done"));
+	});
+	await runVirtuaiTurn("local-hop-media", "look", () => {}, {
+		env,
+		fetchImpl,
+		workdir,
+		images: [pngImage()],
+	});
+	expect(round).toBe(2);
+	const firstUser = bodies[0]?.messages.find((message) => message.role === "user");
+	expect(JSON.stringify(firstUser?.content)).toContain(PNG_1X1);
+	const hopUser = bodies[1]?.messages.find((message) => message.role === "user");
+	const hopJson = JSON.stringify(hopUser?.content);
+	expect(hopJson).not.toContain(PNG_1X1);
+	expect(hopJson).toContain(attRefForBase64(PNG_1X1));
+	expect(hopUser?.content).toEqual([
+		{ type: "text", text: "look" },
+		{ type: "virtuai_attachment", ref: attRefForBase64(PNG_1X1) },
+	]);
+});
+
+test("Completions multimodal 400 detail is surfaced, not dropped", async () => {
+	const events: PiEvent[] = [];
+	const fetchImpl = withModels(async () => {
+		return new Response(JSON.stringify({ detail: "This model cannot see images." }), {
+			status: 400,
+			headers: { "content-type": "application/json" },
+		});
+	});
+	await runVirtuaiTurn("local-media-400", "see this", (event) => events.push(event), {
+		env,
+		fetchImpl,
+		workdir: mkdtempSync(join(tmpdir(), "virtuai-media-400-")),
+		images: [pngImage()],
+	});
+	const settled = events.at(-1);
+	expect(settled?.type).toBe("agent_settled");
+	if (settled?.type === "agent_settled") {
+		expect(settled.terminal?.stopReason).toBe("error");
+		expect(settled.terminal?.errorMessage).toContain("This model cannot see images.");
+	}
+});
+
+test("more than three attachments are rejected before Completions is called", async () => {
+	const events: PiEvent[] = [];
+	let completionsCalled = false;
+	const fetchImpl = withModels(async () => {
+		completionsCalled = true;
+		return stream(completionChunks("nope"));
+	});
+	const images = [pngImage(), pngImage(), pngImage(), pngImage()];
+	await runVirtuaiTurn("local-too-many", "too many", (event) => events.push(event), {
+		env,
+		fetchImpl,
+		workdir: mkdtempSync(join(tmpdir(), "virtuai-too-many-")),
+		images,
+	});
+	expect(completionsCalled).toBe(false);
+	const settled = events.at(-1);
+	expect(settled?.type).toBe("agent_settled");
+	if (settled?.type === "agent_settled") {
+		expect(settled.terminal?.errorMessage).toMatch(/3/);
+	}
 });
 
 test("healCompletionsAgent keeps a Completions-listed sticky agent", async () => {

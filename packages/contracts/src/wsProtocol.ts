@@ -7,6 +7,7 @@ import type {
 	BranchList,
 	BranchStatus,
 	ChangeReceipt,
+	ChatFileContent,
 	CompletionDelivery,
 	DelegationRunStatus,
 	DetectedAccount,
@@ -135,7 +136,8 @@ export type TemplateReadLocation =
 	| { projectId: string; workspaceId?: never }
 	| { workspaceId?: never; projectId?: never };
 
-export const PROTOCOL_VERSION = 104;
+export const PROTOCOL_VERSION = 105;
+export const SESSION_FILES_PROTOCOL_VERSION = 105;
 export const FS_REVEAL_PROTOCOL_VERSION = 104;
 export const FS_MUTATIONS_PROTOCOL_VERSION = 103;
 export const FONTS_PROTOCOL_VERSION = 102;
@@ -987,15 +989,30 @@ export interface WsMethodMap {
 		result: { sessionId: string; model: WireModel | null; thinkingLevel: ThinkingLevel };
 	};
 	"session.prompt": {
-		params: { sessionId: string; text: string; images?: ImageContent[] };
+		params: {
+			sessionId: string;
+			text: string;
+			images?: ImageContent[];
+			files?: ChatFileContent[];
+		};
 		result: Ack;
 	};
 	"session.steer": {
-		params: { sessionId: string; text: string; images?: ImageContent[] };
+		params: {
+			sessionId: string;
+			text: string;
+			images?: ImageContent[];
+			files?: ChatFileContent[];
+		};
 		result: Ack;
 	};
 	"session.followUp": {
-		params: { sessionId: string; text: string; images?: ImageContent[] };
+		params: {
+			sessionId: string;
+			text: string;
+			images?: ImageContent[];
+			files?: ChatFileContent[];
+		};
 		result: Ack;
 	};
 	"session.clearQueue": {

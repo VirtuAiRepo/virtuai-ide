@@ -124,11 +124,13 @@ export function randomUuid(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-export function userText(content: UserMessage["content"]): string {
+export function userText(
+	content: UserMessage["content"] | ReadonlyArray<{ type: string; text?: string }>,
+): string {
 	if (typeof content === "string") return content;
 	return content
-		.filter((c) => c.type === "text")
-		.map((c) => c.text)
+		.filter((c): c is { type: "text"; text?: string } => c.type === "text")
+		.map((c) => c.text ?? "")
 		.join("");
 }
 

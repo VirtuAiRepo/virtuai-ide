@@ -1085,17 +1085,17 @@ const handlers: WsHandlers = {
 	},
 	"session.prompt": (p, ctx) => {
 		return sendUserMessage("prompt", p.sessionId, p.text, ctx.clientKey, () =>
-			promptSession(p.sessionId, p.text, p.images),
+			promptSession(p.sessionId, p.text, p.images, p.files),
 		);
 	},
 	"session.steer": (p, ctx) => {
 		return sendUserMessage("steer", p.sessionId, p.text, ctx.clientKey, () =>
-			steerSession(p.sessionId, p.text, p.images),
+			steerSession(p.sessionId, p.text, p.images, p.files),
 		);
 	},
 	"session.followUp": (p, ctx) => {
 		return sendUserMessage("follow_up", p.sessionId, p.text, ctx.clientKey, () =>
-			followUpSession(p.sessionId, p.text, p.images),
+			followUpSession(p.sessionId, p.text, p.images, p.files),
 		);
 	},
 	"session.clearQueue": (p) => {

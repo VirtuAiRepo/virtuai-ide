@@ -1181,6 +1181,10 @@ the flag, which reads as false. `SessionStateRecord` adds session/workspace/proj
 attribution plus the chat's `title` and `firstPrompt`; `SessionSummary.state` carries the exact attached
 session's state.
 
+`session.prompt` / `session.steer` / `session.followUp` accept optional `files?: ChatFileContent[]` from
+`SESSION_FILES_PROTOCOL_VERSION` (v105) so the IDE can forward workspace web-chat documents on the
+Completions path. Images stay on the existing `images` field.
+
 `session.stateList` is an authoritative all-workspace snapshot of every top-level live or disk session and
 fails rather than returning an incomplete scan. `session.state` pushes a full record after the causative Pi
 event. `session.acknowledgeCompletion` compare-and-sets one exact completion id; needs-input is never

@@ -79,6 +79,7 @@ import { useModelCatalog } from "./useModelCatalog";
 import { useModelPreferences } from "./useModelPreferences";
 import { useSessionStats } from "./useSessionStats";
 import "./tools/register";
+import { splitChatAttachments } from "./completionsAttach";
 import type { ChatAttachment } from "./types";
 import { useHistorySearch } from "./useHistorySearch";
 
@@ -590,8 +591,13 @@ export default function ChatView({
 			transcriptRef.current?.armImmediateTurn();
 			useAppStore.getState().appendUserMessage(sessionId, text, attachments);
 		}
-		const images = attachments.map((a) => a.content);
-		const params = { sessionId, text, ...(images.length > 0 ? { images } : {}) };
+		const { images, files } = splitChatAttachments(attachments);
+		const params = {
+			sessionId,
+			text,
+			...(images.length > 0 ? { images } : {}),
+			...(files.length > 0 ? { files } : {}),
+		};
 		const method =
 			behavior === "steer"
 				? "session.steer"

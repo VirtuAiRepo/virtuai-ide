@@ -1,9 +1,17 @@
 import { expect, test } from "@playwright/test";
-import { createWorkspaceViaDialog, openFixtureProject } from "./fixtures/app";
+import { openFixtureProject, revealDockedChat } from "./fixtures/app";
 
 async function openChatComposer(page: import("@playwright/test").Page): Promise<void> {
 	await openFixtureProject(page);
-	await createWorkspaceViaDialog(page);
+	const dialog = page.getByTestId("new-workspace-dialog");
+	await expect(async () => {
+		if (!(await dialog.isVisible())) await page.getByTestId("add-workspace").first().click();
+		await expect(dialog).toBeVisible({ timeout: 5_000 });
+	}).toPass({ timeout: 30_000 });
+	await page.getByTestId("create-workspace").click();
+	await expect(dialog).toBeHidden();
+	// Chat lives on the right rail, not as a center editor tab.
+	await revealDockedChat(page);
 	await expect(page.getByTestId("chat-input")).toBeVisible();
 }
 
@@ -135,4 +143,28 @@ test("/compact preserves attached images and its draft until the images are remo
 	await page.getByRole("button", { name: "Remove image" }).click();
 	await expect(page.getByTestId("composer-command-error")).toHaveCount(0);
 	await expect(input).toHaveValue(command);
+});
+
+test("the attach picker accepts a PDF and refuses an unsupported type with an error chip", async ({
+	page,
+}) => {
+	await openChatComposer(page);
+
+	await page.getByTestId("composer-file-input").setInputFiles({
+		name: "notes.pdf",
+		mimeType: "application/pdf",
+		buffer: Buffer.from("%PDF-1.4 test"),
+	});
+	await expect(page.getByTestId("composer-file")).toHaveCount(1);
+	await expect(page.getByTestId("composer-file")).toContainText("notes.pdf");
+
+	await page.getByTestId("composer-file-input").setInputFiles({
+		name: "archive.zip",
+		mimeType: "application/zip",
+		buffer: Buffer.from("PK"),
+	});
+	const error = page.getByTestId("composer-image-error");
+	await expect(error).toHaveCount(1);
+	await expect(error).toContainText("archive.zip");
+	await expect(page.getByTestId("composer-file")).toHaveCount(1);
 });
