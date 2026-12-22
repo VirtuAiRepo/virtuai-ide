@@ -16,11 +16,14 @@ import {
 	dumpMessagesForCompaction,
 	healCompletionsAgent,
 	isCompletionsBudgetSoftStop,
+	isPendingHostActionError,
 	isVirtuaiAuthError,
 	runVirtuaiTurn,
 	VIRTUAI_AUTH_EXPIRED_MESSAGE,
 	VIRTUAI_AUTH_MISSING_MESSAGE,
+	VIRTUAI_TURN_BUSY_MESSAGE,
 	virtuaiAccount,
+	virtuaiTurnInFlight,
 } from "./virtuaiTurn";
 
 const PER_HOP_SOFT_STOP =
@@ -299,6 +302,129 @@ test("abort after host tool_calls posts cancel results so Completions can clear"
 		),
 	);
 	expect(cancelBody).toBeDefined();
+});
+
+test("Pending-host 400 on resume posts cancel so Completions can clear", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-pending-"));
+	writeFileSync(join(workdir, "note.txt"), "x");
+	const bodies: Array<{
+		messages: Array<{ role: string; content?: string | null; tool_call_id?: string }>;
+	}> = [];
+	let round = 0;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		round += 1;
+		const body = JSON.parse(String(init?.body ?? "{}")) as (typeof bodies)[number];
+		bodies.push(body);
+		if (round === 1) {
+			return stream([
+				`data: ${JSON.stringify({
+					choices: [
+						{
+							delta: {
+								tool_calls: [
+									{
+										index: 0,
+										id: "call-pending",
+										function: {
+											name: "read",
+											arguments: JSON.stringify({ path: "note.txt" }),
+										},
+									},
+								],
+							},
+							finish_reason: "tool_calls",
+						},
+					],
+				})}\n`,
+				"data: [DONE]\n",
+			]);
+		}
+		if (round === 2) {
+			return new Response("Pending host action requires a tool result.", {
+				status: 400,
+			});
+		}
+		return stream(completionChunks("cleared"));
+	});
+	const events: PiEvent[] = [];
+	await runVirtuaiTurn("local-pending", "read it", (event) => events.push(event), {
+		env,
+		fetchImpl,
+		workdir,
+		apply: () => "hello-file",
+	});
+	expect(round).toBeGreaterThanOrEqual(3);
+	expect(
+		bodies[2]?.messages.some(
+			(message) => message.role === "tool" && message.tool_call_id === "call-pending",
+		),
+	).toBe(true);
+	const settled = events.at(-1) as { type?: string; terminal?: { errorMessage?: string } };
+	expect(settled.type).toBe("agent_settled");
+	expect(isPendingHostActionError(settled.terminal?.errorMessage ?? "")).toBe(true);
+});
+
+test("a second user message is refused while host tools are in flight", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-busy-"));
+	writeFileSync(join(workdir, "note.txt"), "x");
+	let releaseApply: (() => void) | undefined;
+	const applyGate = new Promise<void>((resolve) => {
+		releaseApply = resolve;
+	});
+	let startedApply: (() => void) | undefined;
+	const applyStarted = new Promise<void>((resolve) => {
+		startedApply = resolve;
+	});
+	const fetchImpl = withModels(async () => {
+		return stream([
+			`data: ${JSON.stringify({
+				choices: [
+					{
+						delta: {
+							tool_calls: [
+								{
+									index: 0,
+									id: "call-busy",
+									function: {
+										name: "read",
+										arguments: JSON.stringify({ path: "note.txt" }),
+									},
+								},
+							],
+						},
+						finish_reason: "tool_calls",
+					},
+				],
+			})}\n`,
+			"data: [DONE]\n",
+		]);
+	});
+	const first = runVirtuaiTurn("local-busy", "read it", () => {}, {
+		env,
+		fetchImpl,
+		workdir,
+		apply: async () => {
+			startedApply?.();
+			await applyGate;
+			return "hello-file";
+		},
+	});
+	await applyStarted;
+	expect(virtuaiTurnInFlight("local-busy")).toBe(true);
+	const secondEvents: PiEvent[] = [];
+	await runVirtuaiTurn("local-busy", "Como vas?", (event) => secondEvents.push(event), {
+		env,
+		fetchImpl,
+		workdir,
+	});
+	const settled = secondEvents.at(-1) as {
+		type?: string;
+		terminal?: { errorMessage?: string };
+	};
+	expect(settled.terminal?.errorMessage).toBe(VIRTUAI_TURN_BUSY_MESSAGE);
+	releaseApply?.();
+	abortVirtuaiTurn("local-busy");
+	await first;
 });
 
 test("path jail refuses paths outside the workdir", () => {
