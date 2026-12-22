@@ -12,8 +12,11 @@ import { bindVirtuaiConversation } from "./virtuaiHistory";
 import {
 	AUTO_COMPACT_CONTINUE_NOTICE,
 	abortVirtuaiTurn,
+	COMPLETIONS_CHAT_PATH,
+	COMPLETIONS_COMPACT_CONTINUE,
+	COMPLETIONS_COMPACT_PROMPT,
 	type CompletionsFetch,
-	dumpMessagesForCompaction,
+	compactVirtuaiSession,
 	healCompletionsAgent,
 	isCompletionsBudgetSoftStop,
 	isPendingHostActionError,
@@ -541,60 +544,77 @@ test("soft-stop detector matches #437 per-hop copy only", () => {
 	expect(isCompletionsBudgetSoftStop("ordinary assistant prose")).toBe(false);
 });
 
-test("compaction dump uses OpenCode markers Completions recognizes", () => {
-	const dump = dumpMessagesForCompaction([
-		{ role: "system", content: "sys" },
-		{ role: "user", content: "build it" },
-		{
-			role: "assistant",
-			content: "working",
-			tool_calls: [{ id: "c1", function: { name: "read", arguments: "{}" } }],
-		},
-		{ role: "tool", tool_call_id: "c1", content: "ok" },
-	]);
-	expect(dump).toContain("[user]:");
-	expect(dump).toContain("build it");
-	expect(dump).toContain("[assistant tool call]:");
-	expect(dump).not.toContain("sys");
-});
+function isCompactBody(body: Record<string, unknown>): boolean {
+	return Array.isArray(body.tools) && body.tools.length === 0;
+}
 
-test("per-hop soft-stop auto-compacts once then continues with a follow-up hop", async () => {
+test("per-hop soft-stop auto-compacts the Completions thread then continues", async () => {
 	const workdir = mkdtempSync(join(tmpdir(), "virtuai-autocompact-"));
 	const events: PiEvent[] = [];
-	const bodies: Array<{
-		tools?: unknown;
-		messages: Array<{ role: string; content?: string | null }>;
-	}> = [];
-	let round = 0;
-	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
-		round += 1;
-		const body = JSON.parse(String(init?.body ?? "{}")) as (typeof bodies)[number];
-		bodies.push(body);
-		if (round === 1) {
-			expect(Array.isArray(body.tools) && body.tools.length > 0).toBe(true);
+	const calls: Array<{ url: string; sessionId: string | null; body: Record<string, unknown> }> = [];
+	let releaseCompact = () => {};
+	const compactGate = new Promise<void>((resolve) => {
+		releaseCompact = resolve;
+	});
+	const fetchImpl = withModels(async (url: string, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+		calls.push({
+			url: String(url),
+			sessionId: new Headers(init?.headers).get("X-Session-Id"),
+			body,
+		});
+		if (isCompactBody(body)) {
+			expect(String(url).endsWith(COMPLETIONS_CHAT_PATH)).toBe(true);
+			const prompt = String(
+				(body.messages as Array<{ content?: string }> | undefined)?.[0]?.content || "",
+			);
+			expect(prompt).toContain("anchored summary");
+			expect(events.some((event) => event.type === "compaction_start")).toBe(true);
+			expect(events.some((event) => event.type === "compaction_end")).toBe(false);
+			await compactGate;
+			return stream(completionChunks("## Objective\n- keep building"));
+		}
+		if (calls.length === 1) {
+			expect(Array.isArray(body.tools) && (body.tools as unknown[]).length > 0).toBe(true);
 			return stream(completionChunks(PER_HOP_SOFT_STOP));
 		}
-		if (round === 2) {
-			// Compaction POST: empty tools + anchored-summary markers.
-			expect(body.tools).toEqual([]);
-			const prompt = String(body.messages[0]?.content || "");
-			expect(prompt).toMatch(/anchored summary/i);
-			expect(prompt).toContain("[user]:");
-			return stream(completionChunks("## Summary\n- was building"));
-		}
-		// Follow-up hop after compact — normal tools again.
-		expect(Array.isArray(body.tools) && body.tools.length > 0).toBe(true);
-		const continueMsg = body.messages.find((message) => message.role === "user");
-		expect(String(continueMsg?.content || "")).toContain("Continue from where you paused");
-		expect(String(continueMsg?.content || "")).toContain("## Summary");
+		expect(Array.isArray(body.tools) && (body.tools as unknown[]).length > 0).toBe(true);
+		const messages = body.messages as Array<{ role: string; content?: string | null }>;
+		const continueMsg = messages.find((message) => message.role === "user");
+		expect(String(continueMsg?.content || "")).toBe(COMPLETIONS_COMPACT_CONTINUE);
+		expect(String(continueMsg?.content || "")).not.toContain("anchored summary");
 		return stream(completionChunks("Resumed after compact."));
 	});
-	await runVirtuaiTurn("local-autocompact", "build the feature", (event) => events.push(event), {
-		env,
-		fetchImpl,
-		workdir,
-	});
-	expect(round).toBe(3);
+	const turn = runVirtuaiTurn(
+		"local-autocompact",
+		"build the feature",
+		(event) => events.push(event),
+		{
+			env,
+			fetchImpl,
+			workdir,
+		},
+	);
+	const deadline = Date.now() + 2000;
+	while (!events.some((event) => event.type === "compaction_start")) {
+		if (Date.now() > deadline) throw new Error("compaction_start never published");
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	expect(events.some((event) => event.type === "compaction_end")).toBe(false);
+	releaseCompact();
+	await turn;
+	expect(calls.map((call) => call.url.replace(env.VIRTUAI_SERVER, ""))).toEqual([
+		COMPLETIONS_CHAT_PATH,
+		COMPLETIONS_CHAT_PATH,
+		COMPLETIONS_CHAT_PATH,
+	]);
+	expect(calls.every((call) => call.sessionId === "local-autocompact")).toBe(true);
+	const compactEnd = events.find((event) => event.type === "compaction_end");
+	expect(compactEnd?.type).toBe("compaction_end");
+	if (compactEnd?.type === "compaction_end") {
+		expect(compactEnd.errorMessage).toBeUndefined();
+		expect(compactEnd.willRetry).toBe(true);
+	}
 	expect(events.at(-1)).toEqual({ type: "agent_settled", terminal: null });
 	const updates = events.filter((event) => event.type === "message_update");
 	const last = updates.at(-1);
@@ -614,15 +634,16 @@ test("per-hop soft-stop auto-compacts once then continues with a follow-up hop",
 
 test("soft-stop auto-compact runs at most once even if the follow-up soft-stops again", async () => {
 	const workdir = mkdtempSync(join(tmpdir(), "virtuai-autocompact-once-"));
-	let round = 0;
+	let completions = 0;
+	let compacts = 0;
 	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
-		round += 1;
-		const body = JSON.parse(String(init?.body ?? "{}")) as { tools?: unknown[] };
-		if (round === 1 || round === 3) {
-			return stream(completionChunks(PER_HOP_SOFT_STOP));
+		const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+		if (isCompactBody(body)) {
+			compacts += 1;
+			return stream(completionChunks("summary"));
 		}
-		expect(body.tools).toEqual([]);
-		return stream(completionChunks("summary"));
+		completions += 1;
+		return stream(completionChunks(PER_HOP_SOFT_STOP));
 	});
 	await runVirtuaiTurn("local-autocompact-once", "keep going", () => {}, {
 		env,
@@ -630,7 +651,80 @@ test("soft-stop auto-compact runs at most once even if the follow-up soft-stops 
 		workdir,
 	});
 	// soft-stop → compact → soft-stop again → stop (no second compact)
-	expect(round).toBe(3);
+	expect(completions).toBe(2);
+	expect(compacts).toBe(1);
+});
+
+test("failed Completions compact settles the turn as an error", async () => {
+	const workdir = mkdtempSync(join(tmpdir(), "virtuai-autocompact-fail-"));
+	const events: PiEvent[] = [];
+	let completions = 0;
+	const fetchImpl = withModels(async (_url: string, init?: RequestInit) => {
+		const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+		if (isCompactBody(body)) {
+			return stream(
+				completionChunks(
+					"Compaction failed; the conversation was left as it was. Try again in a moment.",
+				),
+			);
+		}
+		completions += 1;
+		return stream(completionChunks(PER_HOP_SOFT_STOP));
+	});
+	await runVirtuaiTurn(
+		"local-autocompact-fail",
+		"build the feature",
+		(event) => events.push(event),
+		{
+			env,
+			fetchImpl,
+			workdir,
+		},
+	);
+	expect(completions).toBe(1);
+	expect(events.some((event) => event.type === "compaction_start")).toBe(true);
+	const compactEnd = events.find((event) => event.type === "compaction_end");
+	expect(compactEnd?.type).toBe("compaction_end");
+	if (compactEnd?.type === "compaction_end") {
+		expect(compactEnd.errorMessage).toMatch(/Compaction failed/);
+	}
+	const settled = events.at(-1);
+	expect(settled?.type).toBe("agent_settled");
+	if (settled?.type === "agent_settled") {
+		expect(settled.terminal?.stopReason).toBe("error");
+		expect(settled.terminal?.errorMessage).toMatch(/Compaction failed/);
+	}
+});
+
+test("manual Completions compact posts the bound session id, not a hop-local dump", async () => {
+	const ideSession = "ide-manual-compact";
+	const virtuaiSession = "conv-compact-bound";
+	bindVirtuaiConversation(ideSession, virtuaiSession);
+	const seen: { url: string; sessionId: string | null; body: Record<string, unknown> }[] = [];
+	const fetchImpl = withModels(async (url: string, init?: RequestInit) => {
+		seen.push({
+			url: String(url),
+			sessionId: new Headers(init?.headers).get("X-Session-Id"),
+			body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+		});
+		return stream(completionChunks("Conversation compacted"));
+	});
+	const result = await compactVirtuaiSession(ideSession, {
+		env,
+		fetchImpl,
+		instructions: "keep filenames",
+	});
+	expect(result.message).toBe("Conversation compacted");
+	expect(seen).toHaveLength(1);
+	expect(seen[0]?.url).toBe(`${env.VIRTUAI_SERVER}${COMPLETIONS_CHAT_PATH}`);
+	expect(seen[0]?.sessionId).toBe(virtuaiSession);
+	expect(seen[0]?.body.tools).toEqual([]);
+	const prompt = String(
+		(seen[0]?.body.messages as Array<{ content?: string }> | undefined)?.[0]?.content || "",
+	);
+	expect(prompt).toContain(COMPLETIONS_COMPACT_PROMPT);
+	expect(prompt).toContain("keep filenames");
+	expect(prompt).not.toContain("[user]:");
 });
 
 test("a signed-in workspace with no agent does not ask Pi for a key", async () => {

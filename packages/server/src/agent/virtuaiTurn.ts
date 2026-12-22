@@ -59,6 +59,26 @@ const PER_HOP_TOKEN_SOFT_STOP = /This Completions hop hit the per-request token 
 /** Shown once when the IDE auto-compacts after a soft-stop, before the follow-up hop. */
 export const AUTO_COMPACT_CONTINUE_NOTICE = "\n\nAuto-compacting once, then continuing…\n\n";
 
+/** Follow-up user text after a successful Completions compact of the real thread. */
+export const COMPLETIONS_COMPACT_CONTINUE =
+	"Continue from where you paused. Do not repeat the token-budget notice.";
+
+/** Completions chat path used for turns and for compacting the session thread. */
+export const COMPLETIONS_CHAT_PATH = "/v1/chat/completions";
+
+/**
+ * OpenCode-shaped compact prompt. Completions treats this as compaction of the
+ * conversation checkpoint for `X-Session-Id`; the hop-local IDE transcript is
+ * not the source of truth.
+ */
+export const COMPLETIONS_COMPACT_PROMPT =
+	"Create a new anchored summary. Do not answer the conversation itself. " +
+	"Here is the conversation so far:\n\n" +
+	"Output exactly the markdown structure. Do not mention the summary process.";
+
+const COMPLETIONS_COMPACT_FAILED =
+	/compaction failed|can't compact while|nothing to compact yet|does not support \/compact/i;
+
 /**
  * True when Completions paused this hop on the per-request token soft-stop
  * (continue / `/compact` assistant text from turn_guards.turn_token_budget_message).
@@ -202,6 +222,17 @@ export interface RunVirtuaiTurnOptions {
 	apply?: (call: HostCall, workdir: string, ask: HostAsk | null) => Promise<string> | string;
 	images?: ImageContent[];
 	files?: ChatFileContent[];
+}
+
+export interface CompactCompletionsOptions {
+	env?: Record<string, string | undefined>;
+	fetchImpl?: CompletionsFetch;
+	instructions?: string;
+	signal?: AbortSignal;
+}
+
+export interface CompletionsCompactResult {
+	message?: string;
 }
 
 export async function runVirtuaiTurn(
@@ -381,8 +412,8 @@ export async function runVirtuaiTurn(
 			rewriteCompletionsUserMediaToRefs(messages);
 			if (finish !== "tool_calls" || calls.length === 0) {
 				pendingServerTools = [];
-				// Soft-stop (#437): compact the hop-local transcript once, then one
-				// follow-up Completions POST (fresh per-hop budget). Never loops.
+				// Soft-stop (#437): compact the real Completions thread once, then one
+				// follow-up POST on that shrunk session. Never loops.
 				if (
 					!autoCompactUsed &&
 					!controller.signal.aborted &&
@@ -391,27 +422,41 @@ export async function runVirtuaiTurn(
 					autoCompactUsed = true;
 					answer += AUTO_COMPACT_CONTINUE_NOTICE;
 					paint();
+					emit({ type: "compaction_start", reason: "threshold" } as PiEvent);
 					try {
-						const summary = await postCompaction(
+						await compactCompletionsThread(
 							account,
-							messages,
 							completionsSessionId(sessionId),
 							controller.signal,
 							fetchImpl,
 							llmModel,
 						);
+						emit({
+							type: "compaction_end",
+							reason: "threshold",
+							result: undefined,
+							aborted: false,
+							willRetry: true,
+						} as PiEvent);
 						messages.length = 0;
 						if (systemMessage) messages.push(systemMessage);
 						messages.push({
 							role: "user",
-							content:
-								"Here is an anchored summary of prior work in this turn:\n\n" +
-								`${summary.trim() || "(empty summary)"}\n\n` +
-								"Continue from where you paused. Do not repeat the token-budget notice.",
+							content: COMPLETIONS_COMPACT_CONTINUE,
 						});
 						continue;
-					} catch {
-						// Leave the soft-stop text as the answer; person can continue manually.
+					} catch (error) {
+						const compactError =
+							error instanceof Error ? error.message : "Completions compact failed";
+						emit({
+							type: "compaction_end",
+							reason: "threshold",
+							result: undefined,
+							aborted: controller.signal.aborted,
+							willRetry: false,
+							errorMessage: compactError,
+						} as PiEvent);
+						throw error instanceof Error ? error : new Error(compactError);
 					}
 				}
 				break;
@@ -581,53 +626,6 @@ interface CompletionHandlers {
 	onError: (message: string) => void;
 }
 
-/**
- * Dump hop-local messages in the shape Completions recognizes as OpenCode
- * compaction (`is_compaction_request` / dump markers in completions/tools.py).
- */
-export function dumpMessagesForCompaction(messages: Array<Record<string, unknown>>): string {
-	const lines: string[] = [];
-	for (const msg of messages) {
-		const role = String(msg.role || "");
-		if (role === "system") continue;
-		const content =
-			typeof msg.content === "string"
-				? msg.content
-				: msg.content == null
-					? ""
-					: JSON.stringify(msg.content);
-		if (role === "user") {
-			lines.push(`[user]:\n${content}`);
-			continue;
-		}
-		if (role === "assistant") {
-			lines.push(`[assistant]:\n${content}`);
-			const tools = msg.tool_calls;
-			if (Array.isArray(tools)) {
-				for (const tool of tools) {
-					lines.push(`[assistant tool call]:\n${JSON.stringify(tool)}`);
-				}
-			}
-			continue;
-		}
-		if (role === "tool") {
-			lines.push(`[tool result ${String(msg.tool_call_id || "")}]:\n${content}`);
-		}
-	}
-	return lines.join("\n\n");
-}
-
-function compactionPrompt(messages: Array<Record<string, unknown>>): string {
-	const dump = dumpMessagesForCompaction(messages);
-	return (
-		"Create a new anchored summary of the work so far. " +
-		"Do not answer the conversation itself. " +
-		"Here is the conversation so far:\n\n" +
-		`${dump}\n\n` +
-		"Output exactly the markdown structure. Do not mention the summary process."
-	);
-}
-
 async function postCompletions(
 	account: VirtuaiAccount,
 	messages: Array<Record<string, unknown>>,
@@ -647,7 +645,7 @@ async function postCompletions(
 	if (override) body.llm_model = override;
 	// Completions uses the CLI token only. Never send workdir / Workspace-ID
 	// as a filesystem root — the IDE applies tools locally under workdir.
-	const response = await fetchImpl(`${account.server}/v1/chat/completions`, {
+	const response = await fetchImpl(`${account.server}${COMPLETIONS_CHAT_PATH}`, {
 		method: "POST",
 		signal,
 		headers: {
@@ -666,26 +664,28 @@ async function postCompletions(
 }
 
 /**
- * OpenCode-shaped compaction POST: empty tools + summary markers so the server
- * runs on a throwaway compaction_thread_id (does not weaken per-hop guards).
+ * Compact the real Completions checkpoint for this session. The server owns
+ * the transcript; the IDE only names the session and continues on that thread.
  */
-async function postCompaction(
+export async function compactCompletionsThread(
 	account: VirtuaiAccount,
-	messages: Array<Record<string, unknown>>,
 	sessionId: string,
 	signal: AbortSignal,
 	fetchImpl: CompletionsFetch,
 	llmModel?: string | null,
-): Promise<string> {
+	instructions?: string,
+): Promise<CompletionsCompactResult> {
+	const extra = instructions?.trim() ?? "";
+	const prompt = extra ? `${COMPLETIONS_COMPACT_PROMPT}\n\n${extra}` : COMPLETIONS_COMPACT_PROMPT;
 	const body: Record<string, unknown> = {
 		model: account.agentId,
-		messages: [{ role: "user", content: compactionPrompt(messages) }],
+		messages: [{ role: "user", content: prompt }],
 		tools: [],
 		stream: true,
 	};
 	const override = llmModel?.trim() ?? "";
 	if (override) body.llm_model = override;
-	const response = await fetchImpl(`${account.server}/v1/chat/completions`, {
+	const response = await fetchImpl(`${account.server}${COMPLETIONS_CHAT_PATH}`, {
 		method: "POST",
 		signal,
 		headers: {
@@ -700,14 +700,55 @@ async function postCompaction(
 	if (!response.ok || !response.body) {
 		throw new Error(await failureText(response));
 	}
-	let summary = "";
+	let reply = "";
 	await readCompletionStream(response.body, signal, {
 		onText: (piece) => {
-			summary += piece;
+			reply += piece;
 		},
 		onReasoning: () => {},
 	});
-	return summary;
+	const text = reply.trim();
+	if (!text || COMPLETIONS_COMPACT_FAILED.test(text)) {
+		throw new Error(text || "Completions compact failed");
+	}
+	return { message: text };
+}
+
+/**
+ * Manual `/compact` for a VirtuAI-owned chat: shrink the Completions thread
+ * bound to this IDE session. Throws so the composer can show the failure.
+ */
+export async function compactVirtuaiSession(
+	sessionId: string,
+	options: CompactCompletionsOptions = {},
+): Promise<CompletionsCompactResult> {
+	const env = options.env ?? liveEnv();
+	const fetchImpl = options.fetchImpl ?? fetch;
+	if (inflight.has(sessionId)) {
+		throw new Error(VIRTUAI_TURN_BUSY_MESSAGE);
+	}
+	const initial = virtuaiAccount(env);
+	if (!initial) {
+		throw new Error(
+			env.VIRTUAI_CLI_TOKEN?.trim()
+				? "No VirtuAI agent is available in this workspace."
+				: VIRTUAI_AUTH_MISSING_MESSAGE,
+		);
+	}
+	const resolvedId = await healCompletionsAgent(initial, env, fetchImpl);
+	if (!resolvedId) {
+		throw new Error("No VirtuAI agent is available in this workspace.");
+	}
+	const account: VirtuaiAccount = { ...initial, agentId: resolvedId };
+	const signal = options.signal ?? new AbortController().signal;
+	return compactCompletionsThread(
+		account,
+		completionsSessionId(sessionId),
+		signal,
+		fetchImpl,
+		env.VIRTUAI_LLM_MODEL?.trim() ?? "",
+		options.instructions,
+	);
 }
 
 /** Resume pending host tools as cancelled after abort — must not use the aborted signal. */
@@ -726,7 +767,7 @@ async function postToolCancel(
 	};
 	const override = llmModel?.trim() ?? "";
 	if (override) body.llm_model = override;
-	const response = await fetchImpl(`${account.server}/v1/chat/completions`, {
+	const response = await fetchImpl(`${account.server}${COMPLETIONS_CHAT_PATH}`, {
 		method: "POST",
 		headers: {
 			Authorization: `Bearer ${account.cliToken}`,
