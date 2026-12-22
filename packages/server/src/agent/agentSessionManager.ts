@@ -144,7 +144,13 @@ import {
 	type ToolResponseWaiters,
 	toolResponseSessionServices,
 } from "./toolResponses";
-import { abortVirtuaiTurn, runVirtuaiTurn, virtuaiOwnsChat } from "./virtuaiTurn";
+import {
+	abortVirtuaiTurn,
+	runVirtuaiTurn,
+	VIRTUAI_TURN_BUSY_MESSAGE,
+	virtuaiOwnsChat,
+	virtuaiTurnInFlight,
+} from "./virtuaiTurn";
 import {
 	cancelExtUiForSession,
 	createWebUiContext,
@@ -2344,6 +2350,9 @@ async function promptOnVirtuai(
 	files?: ChatFileContent[],
 ): Promise<boolean> {
 	if (!virtuaiOwnsChat()) return false;
+	if (virtuaiTurnInFlight(sessionId)) {
+		throw new Error(VIRTUAI_TURN_BUSY_MESSAGE);
+	}
 	const entry = mustGetEntry(sessionId);
 	let workdir: string | null = null;
 	try {

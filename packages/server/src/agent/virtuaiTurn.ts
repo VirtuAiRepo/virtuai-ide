@@ -105,6 +105,19 @@ export function abortVirtuaiTurn(sessionId: string): boolean {
 	return true;
 }
 
+/** True while a Completions hop or host tool is still running for this chat. */
+export function virtuaiTurnInFlight(sessionId: string): boolean {
+	return inflight.has(sessionId);
+}
+
+/** Completions 400 when host resume ids did not match pending interrupts. */
+export function isPendingHostActionError(message: string): boolean {
+	return /Pending host action requires a tool result/i.test(message);
+}
+
+export const VIRTUAI_TURN_BUSY_MESSAGE =
+	"Host tools are still running. Wait for this turn to finish.";
+
 /** Completions rejects a deleted/ineligible agent with this copy (opencode_compat). */
 export function isUnknownAgentError(message: string): boolean {
 	return /Unknown agent/i.test(message);
@@ -240,6 +253,11 @@ export async function runVirtuaiTurn(
 	const mediaError = validateCompletionsTurnMedia(media);
 	if (mediaError) {
 		settleError(mediaError);
+		return;
+	}
+
+	if (inflight.has(sessionId)) {
+		settleError(VIRTUAI_TURN_BUSY_MESSAGE);
 		return;
 	}
 
@@ -499,29 +517,35 @@ export async function runVirtuaiTurn(
 		emit({ type: "agent_settled", terminal: null });
 	} catch (error) {
 		const aborted = controller.signal.aborted;
-		if (aborted && pendingServerTools.length > 0) {
+		const errText = error instanceof Error ? error.message : String(error);
+		const pendingHost = !aborted && isPendingHostActionError(errText);
+		if ((aborted && pendingServerTools.length > 0) || pendingHost) {
 			try {
-				const toolResults = pendingServerTools.map((call) => ({
-					role: "tool",
-					tool_call_id: call.id || call.function.name || "tool",
-					content: HOST_TOOL_ABORTED,
-				}));
-				const cancelMessages = [
-					...messages,
-					{
+				const cancelMessages = [...messages];
+				if (pendingServerTools.length > 0) {
+					const toolResults = pendingServerTools.map((call) => ({
+						role: "tool",
+						tool_call_id: call.id || call.function.name || "tool",
+						content: HOST_TOOL_ABORTED,
+					}));
+					cancelMessages.push({
 						role: "assistant",
 						content: pendingRoundText || null,
 						tool_calls: pendingServerTools,
-					},
-					...toolResults,
-				];
-				await postToolCancel(
-					account,
-					cancelMessages,
-					completionsSessionId(sessionId),
-					fetchImpl,
-					env.VIRTUAI_LLM_MODEL?.trim() ?? "",
-				);
+					});
+					cancelMessages.push(...toolResults);
+				}
+				// After a resume 400 the tool results are already on `messages`.
+				// Re-POST them (or aborted placeholders) so Completions can clear.
+				if (pendingServerTools.length > 0 || cancelMessages.some((row) => row.role === "tool")) {
+					await postToolCancel(
+						account,
+						cancelMessages,
+						completionsSessionId(sessionId),
+						fetchImpl,
+						env.VIRTUAI_LLM_MODEL?.trim() ?? "",
+					);
+				}
 			} catch {
 				// Best-effort: server self-heal still clears on the next message.
 			}
