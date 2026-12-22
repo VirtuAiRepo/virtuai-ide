@@ -146,6 +146,7 @@ import {
 } from "./toolResponses";
 import {
 	abortVirtuaiTurn,
+	compactVirtuaiSession,
 	runVirtuaiTurn,
 	VIRTUAI_TURN_BUSY_MESSAGE,
 	virtuaiOwnsChat,
@@ -2491,6 +2492,39 @@ export async function compactSession(sessionId: string, instructions?: string): 
 	}
 	entry.manualCompactionInProgress = true;
 	try {
+		if (virtuaiOwnsChat()) {
+			publish({ sessionId, event: { type: "compaction_start", reason: "manual" } });
+			try {
+				await compactVirtuaiSession(sessionId, {
+					...(instructions ? { instructions } : {}),
+				});
+				publish({
+					sessionId,
+					event: {
+						type: "compaction_end",
+						reason: "manual",
+						result: undefined,
+						aborted: false,
+						willRetry: false,
+					},
+				});
+			} catch (error) {
+				const message = error instanceof Error ? error.message : "Completions compact failed";
+				publish({
+					sessionId,
+					event: {
+						type: "compaction_end",
+						reason: "manual",
+						result: undefined,
+						aborted: false,
+						willRetry: false,
+						errorMessage: message,
+					},
+				});
+				throw error instanceof Error ? error : new Error(message);
+			}
+			return;
+		}
 		await entry.session.compact(instructions);
 	} finally {
 		entry.manualCompactionInProgress = false;
